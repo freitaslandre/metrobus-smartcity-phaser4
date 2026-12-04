@@ -83,6 +83,13 @@ export default class CityMap {
         return this.nodes[j * this.cols + i];
     }
 
+    /** Cruzamento mais próximo de um ponto (arredonda a posição à grelha). */
+    nearestNode(x, y) {
+        const i = Math.min(this.cols - 1, Math.max(0, Math.round((x - ROAD_HALF) / CELL)));
+        const j = Math.min(this.rows - 1, Math.max(0, Math.round((y - ROAD_HALF) / CELL)));
+        return this.nodeAt(i, j);
+    }
+
     // ------------------------------------------------------------ TILES
     /**
      * Preenche a matriz de tiles. Cada período de 8 tiles tem 2 de estrada e 6 de quarteirão:

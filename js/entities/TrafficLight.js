@@ -1,0 +1,110 @@
+/**
+ * TrafficLight.js — Semáforo inteligente de um cruzamento (CONCEITO 1: V2I).
+ *
+ * O cruzamento alterna entre dar verde ao eixo Este-Oeste (EW) e ao eixo Norte-Sul (NS):
+ * verde -> amarelo -> todos vermelhos -> verde no outro eixo (máquina de estados).
+ *
+ * V2I (Vehicle-to-Infrastructure): o autocarro comunica a sua aproximação.
+ *  - se chega por um eixo vermelho, o semáforo encurta o verde do outro eixo;
+ *  - se chega por um eixo verde, o verde é prolongado até ele passar.
+ */
+const YELLOW_TIME = 1.8;     // segundos de amarelo
+const ALL_RED_TIME = 0.8;    // segundos com todos os sinais vermelhos (segurança)
+const MIN_GREEN = 2.0;       // o verde nunca é cortado antes disto
+const MAX_EXTENSION = 4;     // prolongamento máximo do verde para o autocarro
+
+export default class TrafficLight {
+    constructor(scene, node, greenRange, rng) {
+        this.scene = scene;
+        this.node = node;
+        this.greenAxis = rng.pick(['EW', 'NS']);                    // eixo que tem verde
+        this.phase = 'green';                                        // 'green' | 'yellow' | 'allred'
+        this.baseGreen = rng.realInRange(greenRange[0], greenRange[1]);
+        this.timer = rng.realInRange(0, this.baseGreen);             // fases desencontradas entre cruzamentos
+        this.priorityTimer = 0;                                      // tempo em que o ícone V2I fica visível
+        this.extension = 0;
+
+        // 4 sprites, um em cada canto: dois mostram o eixo EW e dois o eixo NS
+        const o = 58;
+        const corners = [
+            { x: node.x + o, y: node.y + o, axis: 'EW', angle: 0 },
+            { x: node.x - o, y: node.y - o, axis: 'EW', angle: 180 },
+            { x: node.x - o, y: node.y + o, axis: 'NS', angle: 90 },
+            { x: node.x + o, y: node.y - o, axis: 'NS', angle: 270 }
+        ];
+        this.sprites = corners.map((c) => {
+            const s = scene.add.sprite(c.x, c.y, 'tlight', 2).setDepth(7).setAngle(c.angle);
+            s.axis = c.axis;
+            return s;
+        });
+
+        // ícone que aparece quando o semáforo dá prioridade ao autocarro
+        this.v2iIcon = scene.add.text(node.x, node.y - 6, 'V2I', {
+            fontFamily: 'Arial', fontSize: '13px', fontStyle: 'bold', color: '#0e1726', backgroundColor: '#39e58c', padding: { x: 4, y: 2 }
+        }).setOrigin(0.5).setDepth(9).setVisible(false);
+        this.refreshSprites();
+    }
+
+    /** Estado da luz para um eixo: 'green' | 'yellow' | 'red'. */
+    stateFor(axis) {
+        if (this.phase === 'allred') return 'red';
+        if (axis !== this.greenAxis) return 'red';
+        return this.phase;
+    }
+
+    /** Duração pretendida do verde atual. */
+    greenTarget() {
+        return this.baseGreen + this.extension;
+    }
+
+    /**
+     * @param {number} dt  segundos
+     * @param {object|null} bus  pedido V2I { axis } se o autocarro se aproxima deste cruzamento
+     * @returns {string|null} 'priority' quando dá prioridade ao autocarro
+     */
+    update(dt, bus) {
+        this.timer += dt;
+        let event = null;
+        if (this.priorityTimer > 0) this.priorityTimer -= dt;
+
+        if (this.phase === 'green') {
+            if (bus) {
+                if (bus.axis !== this.greenAxis && this.timer > MIN_GREEN) {
+                    // autocarro num eixo vermelho: termina já o verde do outro eixo
+                    this.phase = 'yellow';
+                    this.timer = 0;
+                    this.priorityTimer = 2.5;
+                    event = 'priority';
+                } else if (bus.axis === this.greenAxis && this.timer > this.greenTarget() - 1.5 && this.extension < MAX_EXTENSION) {
+                    // autocarro num eixo verde prestes a acabar: prolonga o verde
+                    this.extension = Math.min(MAX_EXTENSION, this.extension + dt * 2);
+                    if (this.priorityTimer <= 0) event = 'priority';
+                    this.priorityTimer = 1.5;
+                }
+            }
+            if (this.phase === 'green' && this.timer >= this.greenTarget()) {
+                this.phase = 'yellow';
+                this.timer = 0;
+            }
+        } else if (this.phase === 'yellow' && this.timer >= YELLOW_TIME) {
+            this.phase = 'allred';
+            this.timer = 0;
+        } else if (this.phase === 'allred' && this.timer >= ALL_RED_TIME) {
+            this.greenAxis = this.greenAxis === 'EW' ? 'NS' : 'EW';
+            this.phase = 'green';
+            this.timer = 0;
+            this.extension = 0;
+        }
+        this.refreshSprites();
+        return event;
+    }
+
+    /** Escolhe o frame de cada sprite: 0 vermelho, 1 amarelo, 2 verde. */
+    refreshSprites() {
+        for (const s of this.sprites) {
+            const st = this.stateFor(s.axis);
+            s.setFrame(st === 'red' ? 0 : st === 'yellow' ? 1 : 2);
+        }
+        this.v2iIcon.setVisible(this.priorityTimer > 0);
+    }
+}
