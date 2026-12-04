@@ -46,6 +46,9 @@ export default class GameScene extends Phaser.Scene {
 
         this.input.keyboard.on('keydown-R', () => this.scene.restart({ level: this.levelIndex }));   // nova cidade
         this.input.keyboard.once('keydown-ESC', () => this.scene.start('Menu'));
+
+        // F: alterna ecrã inteiro
+        this.input.keyboard.on('keydown-F', () => this.scale.toggleFullscreen());
     }
 
     update(time, delta) {

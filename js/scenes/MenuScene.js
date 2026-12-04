@@ -32,6 +32,9 @@ export default class MenuScene extends Phaser.Scene {
         this.add.text(GAME_WIDTH - 12, GAME_HEIGHT - 10, 'Sistemas Multimédia 2026/27 — ECGM', {
             fontFamily: 'Arial', fontSize: '13px', color: '#9fb3c8'
         }).setOrigin(1, 1);
+
+        // F: alterna ecrã inteiro (com proporção 16:9 deixa de haver barras laterais)
+        this.input.keyboard.on('keydown-F', () => this.scale.toggleFullscreen());
     }
 
     startGame() {
