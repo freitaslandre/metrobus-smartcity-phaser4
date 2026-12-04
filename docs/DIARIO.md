@@ -120,3 +120,41 @@
 | Claude (Anthropic) | Geração parcial e revisão do código da cidade procedimental, do autocarro, dos semáforos e dos sensores V2I; geração do tileset e das spritesheets do autocarro e dos semáforos; explicação da matemática usada (resto da divisão, cos/sin, vetor "direita"). | Testei cada funcionalidade antes de fazer commit; detetei que os semáforos não apareciam e pedi explicação, tratava-se do preload(); corrigi a posição dos semáforos para que ficasse mais intuitivo para o utilizador; escolhi manter `Scale.FIT` com ecrã inteiro. |
 
 ---
+
+## Sessão 4 — 4 de dezembro de 2026 (tarde/noite)
+
+**Objetivo:** Carros autónomos com comunicação V2V e peões a circular pela cidade.
+
+**Atividades realizadas:**
+- Criei a classe `TrafficCar`, com a spritesheet `cars.png` (5 cores, cada uma com os frames normal, travão, pisca esquerdo e pisca direito). Cada carro:
+  - circula sempre pela faixa da direita, calculada com o vetor "direita" da direção (`(-d.y, d.x)`);
+  - pára na linha de paragem quando o semáforo do seu sentido não está verde, travando suavemente para parar no sítio certo (`v² = 2·a·d`);
+  - nos cruzamentos escolhe a rua seguinte ao acaso, com pesos (seguir em frente é mais provável do que virar), e faz as curvas por uma curva de Bézier quadrática.
+- Implementei a comunicação V2V no `TrafficManager` (`findLeader`). Para cada carro, o produto escalar indica se outro veículo está à frente e o produto vetorial se está na mesma faixa. O carro ajusta a velocidade à distância livre e, se o veículo da frente anunciar que está a travar, trava mais cedo, o que evita colisões em cadeia.
+- Os sensores de zona passaram também a contar os carros parados em fila em cada braço do cruzamento: o tempo de verde aumenta com a fila do eixo verde e diminui com a fila do outro eixo (densidade de tráfego).
+- Colisões do autocarro com os carros: encostar devagar não conta; um toque dá aviso; acima de uma certa velocidade é uma colisão grave, com som e a câmara a tremer.
+- Tecla TAB para mostrar os sensores: ligações V2V entre carros (verde a seguir, vermelho com o líder a travar), zonas V2I e filas.
+- Criei a classe `Pedestrian`, com a spritesheet `ped.png` (4 variantes com 4 frames de passos), e um grafo de peões no `CityMap`: os vértices são as esquinas dos passeios e as ligações são troços de passeio ou passadeiras. Os peões passeiam de esquina em esquina e, quando o caminho passa por uma passadeira, só atravessam com o vermelho dos carros dessa rua (`canPedestriansCross`).
+- Segurança dos peões em três níveis: o semáforo só os deixa atravessar com o vermelho dos carros; os carros param para peões à sua frente; o semáforo não dá prioridade V2I ao autocarro enquanto houver peões a atravessar a rua dele.
+- Atropelar um peão termina o jogo (deteção com `overlap` e uma função de filtro: só conta se o peão estiver na estrada e o autocarro em andamento). Por agora o nível recomeça; o ecrã de Game Over será feito mais tarde.
+
+**Problemas:**
+- Os carros não tinham pisca de um lado só: o frame de "piscas" acendia as quatro luzes ao mesmo tempo, como os quatro piscas de emergência.
+- Os peões ficavam sempre na mesma passadeira, a ir e voltar entre as duas pontas, o que não parecia natural.
+- Dúvida sobre se os peões precisavam de sprites diferentes para andar para cima, para baixo e para os lados.
+
+**Solução:**
+- Com ajuda da IA generativa criei uma nova spritesheet dos carros com 4 frames por cor (normal, travão, pisca esquerdo, pisca direito). O lado da curva calcula-se com o produto vetorial entre a direção de entrada e a de saída (`d1.x·d2.y − d1.y·d2.x`): positivo é uma curva à direita, negativo à esquerda.
+- Substituí as passadeiras fixas por um grafo de esquinas de passeio, para os peões poderem passear pela cidade e atravessar em qualquer passadeira.
+- O jogo é visto de cima, por isso os peões são desenhados virados para a direita e rodados na direção em que andam; os frames da spritesheet são os passos e não a orientação. Usar frente/costas/lado (vista 3/4) misturaria perspetivas com o resto do jogo.
+
+**Decisões:**
+- Os carros só seguem veículos no mesmo sentido, para evitar impasses com carros a cruzar o cruzamento; um carro parado há demasiado tempo sem semáforo ignora o líder por um instante (desbloqueio de segurança).
+- Corpo de física dos carros retangular, trocando largura e altura conforme a direção (horizontal ou vertical), porque os retângulos do Arcade Physics não rodam.
+- O número de peões vem do `config.js`: 6 no nível 1, 28 no nível 2 e 32 no nível 3. Nos níveis 2 e 3 alguns peões são distraídos e atravessam fora de tempo, com um "!" por cima.
+
+**Utilização de Inteligência Artificial:**
+
+| Ferramenta | Finalidade | Resultado utilizado e decisões do estudante |
+|---|---|---|
+| Claude (Anthropic) | Revisão e geração parcial do código dos carros autónomos (V2V), da densidade de fila nos semáforos e dos peões; geração das spritesheets dos carros e dos peões; explicação do produto escalar, do produto vetorial e da curva de Bézier usados. | Testei o tráfego e os peões antes de cada commit; detetei que os carros não tinham pisca de um lado só e que os peões ficavam presos na mesma passadeira, e pedi as correções; questionei a orientação dos sprites dos peões e optei por utilizar a rotação para as perspetivas. |
