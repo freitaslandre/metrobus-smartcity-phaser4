@@ -9,6 +9,8 @@ export default class PreloadScene extends Phaser.Scene {
 
     preload() {
         const cx = GAME_WIDTH / 2, cy = GAME_HEIGHT / 2;
+        // tileset da cidade: 18 peças de 48x48 lado a lado
+        this.load.image('tiles', 'assets/images/tiles.png');
 
         this.add.text(cx, cy - 70, 'MetroBus: Smart City', {
             fontFamily: 'Arial', fontSize: '42px', fontStyle: 'bold', color: '#ffffff'
