@@ -13,7 +13,7 @@ export default class PreloadScene extends Phaser.Scene {
         this.load.image('tiles', 'assets/images/tiles.png');
         // spritesheets (cada frame tem o mesmo tamanho; os frames são numerados 0, 1, 2...)
         this.load.spritesheet('bus', 'assets/images/bus.png', { frameWidth: 76, frameHeight: 34 });
-
+        this.load.spritesheet('tlight', 'assets/images/tlight.png', { frameWidth: 14, frameHeight: 34 });
         this.add.text(cx, cy - 70, 'MetroBus: Smart City', {
             fontFamily: 'Arial', fontSize: '42px', fontStyle: 'bold', color: '#ffffff'
         }).setOrigin(0.5);
