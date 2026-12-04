@@ -74,16 +74,15 @@ export default class TrafficManager {
         }
     }
 
-    /** Coloca peões nas passadeiras escolhidas pelo CityMap (um pouco afastados entre si). */
+    /** Coloca peões em esquinas aleatórias dos passeios (quantidade definida por nível). */
     spawnPedestrians() {
-        for (const cw of this.city.crosswalks) {
-            for (let k = 0; k < this.level.pedsPerCrosswalk; k++) {
-                const offset = (k - (this.level.pedsPerCrosswalk - 1) / 2) * 14;
-                const p = new Pedestrian(this.scene, this, cw, this.rng, offset);
-                this.peds.add(p);
-                p.body.moves = false;
-                this.pedList.push(p);
-            }
+        const count = this.level.crosswalks * this.level.pedsPerCrosswalk;
+        const corners = this.rng.shuffle(this.city.pedCorners.slice());
+        for (let k = 0; k < count && corners.length; k++) {
+            const p = new Pedestrian(this.scene, this, corners[k % corners.length], this.rng);
+            this.peds.add(p);
+            p.body.moves = false;
+            this.pedList.push(p);
         }
     }
 
@@ -151,7 +150,7 @@ export default class TrafficManager {
             }
         });
         for (const p of this.pedList) {
-            if (p.state === 'cross') {
+            if (p.state === 'cross' && p.crosswalk) {
                 const l = this.lightAt(p.crosswalk.node);
                 if (l) l.pedCrossing[p.crosswalk.roadAxis]++;
             }
@@ -167,7 +166,7 @@ export default class TrafficManager {
 
         // 3) carros autónomos e peões
         for (const c of this.carList) c.update(dt);
-        for (const p of this.pedList) p.update(dt, this.lightAt(p.crosswalk.node), this.bus, this.level.jaywalkChance);
+        for (const p of this.pedList) p.update(dt, this.bus, this.level.jaywalkChance);
 
         if (this.showSensors) this.drawSensors(req);
         else this.debug.clear();

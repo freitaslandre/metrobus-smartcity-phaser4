@@ -41,11 +41,11 @@ export default class CityMap {
         this.nodes = [];
         this.edges = [];
         this.data = [];
-        this.crosswalks = [];                                 // matriz [linha][coluna] com o índice do tile
+        this.pedCorners = [];                           // grafo dos peões: esquinas dos passeios
 
         this.buildGraph();
         this.buildTiles();
-        this.pickCrosswalks();
+        this.buildPedestrianGraph();
     }
 
     // ------------------------------------------------------------ GRAFO
@@ -149,26 +149,41 @@ export default class CityMap {
         return this.data[ty][tx];
     }
 
-    // ------------------------------------------------------------ PASSADEIRAS
+    // ------------------------------------------------------------ PEÕES
     /**
-     * Escolhe ao acaso as passadeiras (cruzamento + braço) onde vão circular peões.
-     * A passadeira fica a 72 px do centro do cruzamento; o peão atravessa de um passeio
-     * ao outro, perpendicularmente à rua (por isso só serve se as duas pontas forem passeio).
+     * Grafo dos peões. Os vértices são as esquinas dos passeios: 4 por cruzamento, a 72 px
+     * do centro na diagonal (só as que caem em cima de passeio). As ligações são de dois tipos:
+     *   - 'walk':  ao longo do passeio, até à esquina correspondente do cruzamento vizinho;
+     *   - 'cross': pela passadeira, para a esquina do outro lado da rua (depende do semáforo).
      */
-    pickCrosswalks() {
-        const candidates = [];
+    buildPedestrianGraph() {
+        const O = 72;
+        const key = (n, sx, sy) => `${n.id}:${sx}:${sy}`;
+        const map = new Map();
         for (const n of this.nodes) {
-            for (const d of Object.keys(n.links)) {
-                const dir = DIRS[d];
-                const cxp = n.x + dir.x * 72, cyp = n.y + dir.y * 72;      // centro da passadeira
-                const px = dir.y !== 0 ? 1 : 0, py = dir.x !== 0 ? 1 : 0;  // direção em que o peão anda
-                const start = { x: cxp - px * 72, y: cyp - py * 72 };
-                const end = { x: cxp + px * 72, y: cyp + py * 72 };
-                if (this.tileAt(start.x, start.y) !== T.SIDEWALK || this.tileAt(end.x, end.y) !== T.SIDEWALK) continue;
-                candidates.push({ node: n, arm: d, roadAxis: dir.axis, start, end, center: { x: cxp, y: cyp } });
+            for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+                const x = n.x + sx * O, y = n.y + sy * O;
+                if (this.tileAt(x, y) !== T.SIDEWALK) continue;
+                const c = { id: key(n, sx, sy), node: n, sx, sy, x, y, links: [] };
+                map.set(c.id, c);
+                this.pedCorners.push(c);
             }
         }
-        this.rng.shuffle(candidates);
-        this.crosswalks = candidates.slice(0, this.level.crosswalks);
+        const link = (a, b, type, node = null, roadAxis = null) => {
+            if (!a || !b) return;
+            a.links.push({ to: b, type, node, roadAxis });
+            b.links.push({ to: a, type, node, roadAxis });
+        };
+        for (const c of this.pedCorners) {
+            const n = c.node;
+            // pelo passeio: esquina da direita (E) e esquina de baixo (S) do cruzamento vizinho
+            if (c.sx === 1 && n.links.E) link(c, map.get(key(n.links.E.node, -1, c.sy)), 'walk');
+            if (c.sy === 1 && n.links.S) link(c, map.get(key(n.links.S.node, c.sx, -1)), 'walk');
+            // pela passadeira: atravessa o braço E/W (rua do eixo EW) ou o braço N/S (rua do eixo NS)
+            if (c.sy === -1 && n.links[c.sx === 1 ? 'E' : 'W']) link(c, map.get(key(n, c.sx, 1)), 'cross', n, 'EW');
+            if (c.sx === -1 && n.links[c.sy === 1 ? 'S' : 'N']) link(c, map.get(key(n, 1, c.sy)), 'cross', n, 'NS');
+        }
+        // esquinas sem ligações não servem
+        this.pedCorners = this.pedCorners.filter((c) => c.links.length > 0);
     }
 }
