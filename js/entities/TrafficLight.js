@@ -8,6 +8,7 @@
  *  - se chega por um eixo vermelho, o semáforo encurta o verde do outro eixo;
  *  - se chega por um eixo verde, o verde é prolongado até ele passar.
  */
+import Phaser from '../phaser.js';
 const YELLOW_TIME = 1.8;     // segundos de amarelo
 const ALL_RED_TIME = 0.8;    // segundos com todos os sinais vermelhos (segurança)
 const MIN_GREEN = 2.0;       // o verde nunca é cortado antes disto
@@ -24,19 +25,28 @@ export default class TrafficLight {
         this.priorityTimer = 0;                                      // tempo em que o ícone V2I fica visível
         this.extension = 0;
 
-        // 4 sprites, um em cada canto: dois mostram o eixo EW e dois o eixo NS
+        // um semáforo por cada sentido que chega ao cruzamento, colocado como na estrada real:
+        // à DIREITA de quem chega e ANTES do cruzamento. Para um sentido d (vetor unitário):
+        //   posição = centro - d*58 + direita(d)*58, com direita(d) = (-d.y, d.x)
         const o = 58;
-        const corners = [
-            { x: node.x + o, y: node.y + o, axis: 'EW', angle: 0 },
-            { x: node.x - o, y: node.y - o, axis: 'EW', angle: 180 },
-            { x: node.x - o, y: node.y + o, axis: 'NS', angle: 90 },
-            { x: node.x + o, y: node.y - o, axis: 'NS', angle: 270 }
+        const approaches = [
+            { from: 'W', d: { x: 1, y: 0 }, axis: 'EW' },    // vem de Oeste, segue para Este
+            { from: 'E', d: { x: -1, y: 0 }, axis: 'EW' },   // vem de Este, segue para Oeste
+            { from: 'N', d: { x: 0, y: 1 }, axis: 'NS' },    // vem de Norte, segue para Sul
+            { from: 'S', d: { x: 0, y: -1 }, axis: 'NS' }    // vem de Sul, segue para Norte
         ];
-        this.sprites = corners.map((c) => {
-            const s = scene.add.sprite(c.x, c.y, 'tlight', 2).setDepth(7).setAngle(c.angle);
-            s.axis = c.axis;
-            return s;
-        });
+        this.sprites = approaches
+            .filter((a) => node.links[a.from])               // só se existir rua desse lado
+            .map((a) => {
+                const right = { x: -a.d.y, y: a.d.x };
+                const x = node.x - a.d.x * o + right.x * o;
+                const y = node.y - a.d.y * o + right.y * o;
+                // a caixa do semáforo fica alinhada com a rua, com a luz vermelha do lado do cruzamento
+                const angle = Phaser.Math.RadToDeg(Math.atan2(a.d.y, a.d.x)) + 90;
+                const s = scene.add.sprite(x, y, 'tlight', 2).setDepth(7).setAngle(angle);
+                s.axis = a.axis;
+                return s;
+            });
 
         // ícone que aparece quando o semáforo dá prioridade ao autocarro
         this.v2iIcon = scene.add.text(node.x, node.y - 6, 'V2I', {
