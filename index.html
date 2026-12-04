@@ -3,6 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <!-- permitem abrir o jogo em ecrã inteiro quando adicionado ao ecrã principal (Android/iPhone) -->
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
     <title>MetroBus: Smart City</title>
     <link rel="icon" href="data:,">
     <link rel="stylesheet" href="css/style.css">
@@ -11,6 +14,7 @@
     <div id="game"></div>
     <!-- 1.º o Phaser (cria a variável global Phaser) -->
     <script src="lib/phaser.min.js"></script>
+    <!-- 2.º o código do jogo, como módulo ES (por isso precisa de um servidor local, ex.: Live Server) -->
     <script type="module" src="js/main.js"></script>
 </body>
 </html>
