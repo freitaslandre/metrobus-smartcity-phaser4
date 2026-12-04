@@ -3,11 +3,13 @@
  * Cada braço de cada cruzamento com semáforo tem uma zona Arcade Physics estática
  * que deteta, por sobreposição (overlap), a aproximação do autocarro (pedido V2I)
  * e os carros parados em fila (densidade de tráfego).
+ * Gere também os peões das passadeiras.
  * Funciona também como "meio de comunicação" V2V: cada carro pergunta-lhe qual é o
  * veículo à sua frente e recebe a velocidade e o estado de travagem desse veículo.
  */
 import TrafficLight from '../entities/TrafficLight.js';
 import TrafficCar from '../entities/TrafficCar.js';
+import Pedestrian from '../entities/Pedestrian.js';
 import { DIRS } from '../world/CityMap.js';
 import { STOP_LINE } from '../config.js';
 
@@ -24,6 +26,8 @@ export default class TrafficManager {
         this.bus = null;
         this.cars = scene.physics.add.group();            // grupo de física (para as colisões com o autocarro)
         this.carList = [];
+        this.peds = scene.physics.add.group();
+        this.pedList = [];
         this.debug = scene.add.graphics().setDepth(20);   // desenho dos sensores (tecla TAB)
         this.showSensors = false;
 
@@ -70,10 +74,24 @@ export default class TrafficManager {
         }
     }
 
+    /** Coloca peões nas passadeiras escolhidas pelo CityMap (um pouco afastados entre si). */
+    spawnPedestrians() {
+        for (const cw of this.city.crosswalks) {
+            for (let k = 0; k < this.level.pedsPerCrosswalk; k++) {
+                const offset = (k - (this.level.pedsPerCrosswalk - 1) / 2) * 14;
+                const p = new Pedestrian(this.scene, this, cw, this.rng, offset);
+                this.peds.add(p);
+                p.body.moves = false;
+                this.pedList.push(p);
+            }
+        }
+    }
+
     /**
      * V2V: procura o veículo mais próximo À FRENTE do carro, na mesma trajetória.
      * Usa o produto escalar (along = distância à frente) e o produto vetorial (lat = desvio lateral)
      * entre a direção do carro e o vetor até ao outro veículo.
+     * Os peões a atravessar também contam como obstáculo (o carro pára para eles).
      * Devolve { gap, speed, braking, x, y } ou null.
      */
     findLeader(car) {
@@ -97,6 +115,9 @@ export default class TrafficManager {
         }
         const b = this.bus;
         if (b && b.active) consider(b.x, b.y, 150, 26, 58, Math.max(0, b.speed), b.isBraking || Math.abs(b.speed) < 10);
+        for (const p of this.pedList) {
+            if (p.state === 'cross') consider(p.x, p.y, 95, 20, 26, 0, true);
+        }
         return best;
     }
 
@@ -122,13 +143,19 @@ export default class TrafficManager {
 
     /** @returns {{priorityGiven:boolean}} */
     update(dt) {
-        // 1) sensores de zona: contar os carros parados na fila de cada braço
-        for (const l of this.lights.values()) { l.queue.EW = 0; l.queue.NS = 0; }
+        // 1) sensores de zona: contar os carros parados na fila de cada braço e os peões a atravessar
+        for (const l of this.lights.values()) { l.queue.EW = 0; l.queue.NS = 0; l.pedCrossing.EW = 0; l.pedCrossing.NS = 0; }
         this.scene.physics.overlap(this.cars, this.sensors, (car, zone) => {
             if (car.mode === 'approach' && car.speed < 15 && car.to === zone.light.node && car.axis === zone.axis) {
                 zone.light.queue[zone.axis]++;
             }
         });
+        for (const p of this.pedList) {
+            if (p.state === 'cross') {
+                const l = this.lightAt(p.crosswalk.node);
+                if (l) l.pedCrossing[p.crosswalk.roadAxis]++;
+            }
+        }
 
         // 2) semáforos (com eventual pedido V2I do autocarro)
         const req = this.bus ? this.busApproach(this.bus) : null;
@@ -138,8 +165,9 @@ export default class TrafficManager {
             if (ev === 'priority') priorityGiven = true;
         }
 
-        // 3) carros autónomos
+        // 3) carros autónomos e peões
         for (const c of this.carList) c.update(dt);
+        for (const p of this.pedList) p.update(dt, this.lightAt(p.crosswalk.node), this.bus, this.level.jaywalkChance);
 
         if (this.showSensors) this.drawSensors(req);
         else this.debug.clear();

@@ -33,6 +33,8 @@ export default class GameScene extends Phaser.Scene {
         // ---------- semáforos inteligentes
         this.traffic = new TrafficManager(this, city, this.level, this.rng);
         this.traffic.spawnCars(this.bus);
+        this.traffic.spawnPedestrians();
+        this.state = 'playing';
         this.infractions = 0;
         this.inIntersection = null;
 
@@ -43,7 +45,11 @@ export default class GameScene extends Phaser.Scene {
         this.hitCooldown = 0;
         this.physics.add.collider(this.bus, this.traffic.cars, (bus, car) => this.onCarHit(car));
 
-        // ---------- câmara: segue o autocarro com suavização (lerp 0.12)
+        // ---------- atropelar um peão: só conta se o peão estiver na estrada e o autocarro em andamento
+        this.physics.add.overlap(this.bus, this.traffic.peds, (bus, ped) => this.onPedestrianHit(ped),
+            (bus, ped) => ped.onRoad && Math.abs(this.bus.speed) > 12 && this.state === 'playing');
+        
+            // ---------- câmara: segue o autocarro com suavização (lerp 0.12)
         const cam = this.cameras.main;
         cam.setBounds(0, 0, city.width, city.height);
         cam.startFollow(this.bus, true, 0.12, 0.12);
@@ -73,6 +79,7 @@ export default class GameScene extends Phaser.Scene {
     }
 
     update(time, delta) {
+        if (this.state !== 'playing') return;
         const dt = Math.min(delta / 1000, 0.05);   // em segundos; limitado para evitar saltos se o jogo engasgar
         if (this.hitCooldown > 0) this.hitCooldown -= dt;
         this.bus.drive(dt, this.readInput());
@@ -133,6 +140,26 @@ export default class GameScene extends Phaser.Scene {
             this.cameras.main.shake(120, 0.004);
             this.showMessage('Tocaste num carro!', '#ffc93c');
         }
+    }
+
+    /** Atropelar um peão termina imediatamente o jogo. */
+    onPedestrianHit(ped) {
+        this.sound.play('crash');
+        this.cameras.main.shake(400, 0.015);
+        ped.setTint(0xff4d5e);
+        this.gameOver('Atropelaste um peão!');
+    }
+
+    /** Fim de jogo provisório: pára tudo e recomeça (o ecrã de Game Over vem mais tarde). */
+    gameOver(reason) {
+        if (this.state !== 'playing') return;
+        this.state = 'over';
+        this.bus.speed = 0;
+        this.bus.body.setVelocity(0, 0);
+        this.physics.pause();
+        this.sound.play('gameover');
+        this.showMessage('FIM DE JOGO — ' + reason, '#ff4d5e');
+        this.time.delayedCall(2500, () => this.scene.restart({ level: this.levelIndex }));
     }
 
     /** Mostra uma mensagem no fundo do ecrã durante 2 segundos. */

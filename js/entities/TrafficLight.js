@@ -8,7 +8,8 @@
  * o tempo de verde é ajustado (mais carros à espera = verde mais longo).
  *
  * V2I (Vehicle-to-Infrastructure): o autocarro comunica a sua aproximação.
- *  - se chega por um eixo vermelho, o semáforo encurta o verde do outro eixo;
+ *  - se chega por um eixo vermelho, o semáforo encurta o verde do outro eixo
+ *    (exceto se houver peões a atravessar a rua do autocarro);
  *  - se chega por um eixo verde, o verde é prolongado até ele passar.
  */
 import Phaser from '../phaser.js';
@@ -26,6 +27,7 @@ export default class TrafficLight {
         this.baseGreen = rng.realInRange(greenRange[0], greenRange[1]);
         this.timer = rng.realInRange(0, this.baseGreen);             // fases desencontradas entre cruzamentos
         this.queue = { EW: 0, NS: 0 };
+        this.pedCrossing = { EW: 0, NS: 0 };
         this.priorityTimer = 0;                                      // tempo em que o ícone V2I fica visível
         this.extension = 0;
 
@@ -85,7 +87,7 @@ export default class TrafficLight {
 
         if (this.phase === 'green') {
             if (bus) {
-                if (bus.axis !== this.greenAxis && this.timer > MIN_GREEN) {
+                if (bus.axis !== this.greenAxis && this.timer > MIN_GREEN && this.pedCrossing[bus.axis] === 0) {
                     // autocarro num eixo vermelho: termina já o verde do outro eixo
                     this.phase = 'yellow';
                     this.timer = 0;
@@ -122,5 +124,13 @@ export default class TrafficLight {
             s.setFrame(st === 'red' ? 0 : st === 'yellow' ? 1 : 2);
         }
         this.v2iIcon.setVisible(this.priorityTimer > 0);
+    }
+
+    /**
+     * Os peões podem começar a atravessar a rua do eixo "roadAxis"?
+     * Só quando esse eixo tem vermelho e ainda faltam pelo menos 3 s de verde no outro eixo.
+     */
+    canPedestriansCross(roadAxis) {
+        return this.phase === 'green' && this.greenAxis !== roadAxis && this.timer < this.greenTarget() - 3;
     }
 }

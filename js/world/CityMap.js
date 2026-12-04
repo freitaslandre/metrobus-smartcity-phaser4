@@ -40,10 +40,12 @@ export default class CityMap {
 
         this.nodes = [];
         this.edges = [];
-        this.data = [];                                 // matriz [linha][coluna] com o índice do tile
+        this.data = [];
+        this.crosswalks = [];                                 // matriz [linha][coluna] com o índice do tile
 
         this.buildGraph();
         this.buildTiles();
+        this.pickCrosswalks();
     }
 
     // ------------------------------------------------------------ GRAFO
@@ -138,5 +140,35 @@ export default class CityMap {
             case 'solar': return (x < 2) === (y < 2) ? T.ROOF_SOLAR : b.roofs[0];
             default: return (x < 2) ? b.roofs[0] : b.roofs[1];
         }
+    }
+
+    /** Índice do tile numa posição em píxeis (-1 fora do mapa). */
+    tileAt(x, y) {
+        const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE);
+        if (ty < 0 || ty >= this.tilesH || tx < 0 || tx >= this.tilesW) return -1;
+        return this.data[ty][tx];
+    }
+
+    // ------------------------------------------------------------ PASSADEIRAS
+    /**
+     * Escolhe ao acaso as passadeiras (cruzamento + braço) onde vão circular peões.
+     * A passadeira fica a 72 px do centro do cruzamento; o peão atravessa de um passeio
+     * ao outro, perpendicularmente à rua (por isso só serve se as duas pontas forem passeio).
+     */
+    pickCrosswalks() {
+        const candidates = [];
+        for (const n of this.nodes) {
+            for (const d of Object.keys(n.links)) {
+                const dir = DIRS[d];
+                const cxp = n.x + dir.x * 72, cyp = n.y + dir.y * 72;      // centro da passadeira
+                const px = dir.y !== 0 ? 1 : 0, py = dir.x !== 0 ? 1 : 0;  // direção em que o peão anda
+                const start = { x: cxp - px * 72, y: cyp - py * 72 };
+                const end = { x: cxp + px * 72, y: cyp + py * 72 };
+                if (this.tileAt(start.x, start.y) !== T.SIDEWALK || this.tileAt(end.x, end.y) !== T.SIDEWALK) continue;
+                candidates.push({ node: n, arm: d, roadAxis: dir.axis, start, end, center: { x: cxp, y: cyp } });
+            }
+        }
+        this.rng.shuffle(candidates);
+        this.crosswalks = candidates.slice(0, this.level.crosswalks);
     }
 }
