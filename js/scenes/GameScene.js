@@ -2,7 +2,7 @@ import Phaser from '../phaser.js';
 import CityMap, { T } from '../world/CityMap.js';
 import Bus from '../entities/Bus.js';
 import TrafficManager from '../systems/TrafficManager.js';
-import { GAME_WIDTH, GAME_HEIGHT, TILE, LEVELS, ROAD_HALF } from '../config.js';
+import { GAME_WIDTH, GAME_HEIGHT, TILE, LEVELS, ROAD_HALF, BUS } from '../config.js';
 
 export default class GameScene extends Phaser.Scene {
     constructor() { super('Game'); }
@@ -32,12 +32,16 @@ export default class GameScene extends Phaser.Scene {
 
         // ---------- semáforos inteligentes
         this.traffic = new TrafficManager(this, city, this.level, this.rng);
-        this.traffic.bus = this.bus;
+        this.traffic.spawnCars(this.bus);
         this.infractions = 0;
         this.inIntersection = null;
 
         // ---------- colisão do autocarro com os tiles sólidos
         this.physics.add.collider(this.bus, this.layer, () => this.bus.bounce());
+
+        // ---------- colisão do autocarro com os carros
+        this.hitCooldown = 0;
+        this.physics.add.collider(this.bus, this.traffic.cars, (bus, car) => this.onCarHit(car));
 
         // ---------- câmara: segue o autocarro com suavização (lerp 0.12)
         const cam = this.cameras.main;
@@ -48,9 +52,11 @@ export default class GameScene extends Phaser.Scene {
         const K = Phaser.Input.Keyboard.KeyCodes;
         this.keys = this.input.keyboard.addKeys({
             up: K.UP, down: K.DOWN, left: K.LEFT, right: K.RIGHT,
-            w: K.W, s: K.S, a: K.A, d: K.D, horn: K.SPACE
+            w: K.W, s: K.S, a: K.A, d: K.D, horn: K.SPACE, sensors: K.TAB
         });
         this.keys.horn.on('down', () => this.sound.play('horn'));
+        // TAB: mostra/esconde os sensores (ligações V2V e zonas V2I)
+        this.keys.sensors.on('down', () => { this.traffic.showSensors = !this.traffic.showSensors; });
 
         // ---------- texto provisório (será substituído pelo HUD)
         this.infoText = this.add.text(16, 16, '', {
@@ -68,6 +74,7 @@ export default class GameScene extends Phaser.Scene {
 
     update(time, delta) {
         const dt = Math.min(delta / 1000, 0.05);   // em segundos; limitado para evitar saltos se o jogo engasgar
+        if (this.hitCooldown > 0) this.hitCooldown -= dt;
         this.bus.drive(dt, this.readInput());
 
         // semáforos (com eventual pedido V2I do autocarro)
@@ -103,6 +110,28 @@ export default class GameScene extends Phaser.Scene {
             }
         } else if (!inside && this.inIntersection === node.id) {
             this.inIntersection = null;             // saiu do cruzamento
+        }
+    }
+
+    /**
+     * Colisão do autocarro com um carro. Encostar devagar não conta; a partir de 25 px/s é um toque,
+     * e acima de BUS.seriousCrashSpeed é uma colisão grave (mais tarde vai custar uma vida).
+     */
+    onCarHit(car) {
+        const bus = this.bus;
+        const impact = Math.abs(bus.speed);
+        car.speed = 0;
+        bus.bounce();
+        if (this.hitCooldown > 0 || impact < 25) return;
+        this.hitCooldown = 0.8;    // evita contar a mesma colisão em vários frames seguidos
+        if (impact >= BUS.seriousCrashSpeed) {
+            this.sound.play('crash');
+            this.cameras.main.shake(350, 0.012);
+            this.showMessage('Colisão grave!', '#ff4d5e');
+        } else {
+            this.sound.play('bump');
+            this.cameras.main.shake(120, 0.004);
+            this.showMessage('Tocaste num carro!', '#ffc93c');
         }
     }
 

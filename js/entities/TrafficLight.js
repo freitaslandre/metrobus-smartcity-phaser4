@@ -4,6 +4,9 @@
  * O cruzamento alterna entre dar verde ao eixo Este-Oeste (EW) e ao eixo Norte-Sul (NS):
  * verde -> amarelo -> todos vermelhos -> verde no outro eixo (máquina de estados).
  *
+ * Densidade de fila: os carros parados em cada eixo são contados pelos sensores de zona e
+ * o tempo de verde é ajustado (mais carros à espera = verde mais longo).
+ *
  * V2I (Vehicle-to-Infrastructure): o autocarro comunica a sua aproximação.
  *  - se chega por um eixo vermelho, o semáforo encurta o verde do outro eixo;
  *  - se chega por um eixo verde, o verde é prolongado até ele passar.
@@ -22,6 +25,7 @@ export default class TrafficLight {
         this.phase = 'green';                                        // 'green' | 'yellow' | 'allred'
         this.baseGreen = rng.realInRange(greenRange[0], greenRange[1]);
         this.timer = rng.realInRange(0, this.baseGreen);             // fases desencontradas entre cruzamentos
+        this.queue = { EW: 0, NS: 0 };
         this.priorityTimer = 0;                                      // tempo em que o ícone V2I fica visível
         this.extension = 0;
 
@@ -62,9 +66,11 @@ export default class TrafficLight {
         return this.phase;
     }
 
-    /** Duração pretendida do verde atual. */
+    /** Duração pretendida do verde atual: cresce com a fila do eixo verde e diminui com a fila do outro eixo. */
     greenTarget() {
-        return this.baseGreen + this.extension;
+        const other = this.greenAxis === 'EW' ? 'NS' : 'EW';
+        const t = this.baseGreen + this.queue[this.greenAxis] * 1.2 - this.queue[other] * 0.6;
+        return Phaser.Math.Clamp(t, 3, 12) + this.extension;
     }
 
     /**
