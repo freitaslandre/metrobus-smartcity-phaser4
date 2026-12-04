@@ -77,3 +77,46 @@
 | Claude (Anthropic) | Revisão do código-base do jogo a partir do Relatório Inicial, organizado em passos incrementais; geração dos sons por script; explicação do funcionamento de cada ficheiro e ajuda a resolver os erros. | Revi todo o código passo a passo, e testei cada parte antes de fazer commit, corrigi os erros encontrados (ficheiros vazios, nome do import) e decidi a abordagem gráfica (spritesheets PNG para os elementos móveis e mapa procedimental). |
 
 ---
+
+## Sessão 3 — 4 de dezembro de 2026 (manhã)
+
+**Objetivo:** Cidade procedimental, autocarro controlável e semáforos inteligentes (V2I).
+
+**Atividades realizadas:**
+- Criei a classe `CityMap`, que gera a cidade em duas partes:
+  - um **grafo de ruas** (cruzamentos como nós e ruas como arestas), que vai servir para o tráfego e para o cálculo de rotas;
+  - a **matriz de tiles**, onde o resto da divisão por 8 (2 tiles de estrada + 6 de quarteirão) decide se cada tile é estrada, passadeira, passeio ou interior. O tipo de cada quarteirão (edifícios, painéis solares, parque, praça) é sorteado com pesos.
+- Criei o Tilemap a partir dessa matriz e do tileset `assets/images/tiles.png` (18 peças de 48×48) recorrendo à IA generativa. Os passeios e quarteirões ficam sólidos para as colisões.
+- Usei um gerador aleatório com semente (`RandomDataGenerator`): a cidade muda em cada jogo, mas a mesma semente gera sempre a mesma cidade (aleatoriedade controlada).
+- Criei a classe `Bus` com a spritesheet `bus.png` (4 frames: 2 de andar e 2 de travar) e as animações `bus-drive` e `bus-brake`. A condução usa um ângulo e uma velocidade decompostos em x e y com cos/sin, a viragem é proporcional à velocidade e a marcha-atrás é feita com a seta para baixo.
+- Câmara a seguir o autocarro com suavização, limitada ao tamanho da cidade; colisão com os passeios (ressalto de frente, deslize de raspão).
+- Tecla F para ecrã inteiro e meta tags para abrir o jogo em ecrã inteiro em telemóveis.
+- Criei a classe `TrafficLight`, uma máquina de estados (verde → amarelo → todos vermelhos → verde no outro eixo), com a spritesheet `tlight.png` (vermelho, amarelo, verde) e cruzamentos com tempos desencontrados.
+- Criei o `TrafficManager` com sensores de zona Arcade Physics em cada braço dos cruzamentos. Quando o autocarro se aproxima (pedido V2I), o semáforo encurta o verde do outro eixo ou prolonga o verde do autocarro, e aparece o ícone "V2I".
+- Deteção de passagem no sinal vermelho: quando o autocarro entra num cruzamento, a posição anterior indica de que eixo vinha; se esse eixo estiver vermelho, conta uma infração e toca um apito.
+
+**Problemas:**
+- O jogo ficava com o ecrã escuro e a consola mostrava: `The requested module '../phaser.js' does not provide an export named 'default'`.
+- Apareciam barras escuras dos lados do jogo.
+- Os semáforos do eixo Este-Oeste estavam nos cantos errados: quem chegava de Oeste via, à sua direita, o semáforo do outro eixo.
+- Os semáforos apareciam como quadrados pretos com uma diagonal verde.
+
+**Solução:**
+- O ficheiro `js/phaser.js` estava vazio. Acrescentei `export default window.Phaser;`, porque o `phaser.min.js` não é um módulo ES e só cria uma variável global.
+- As barras são o comportamento normal do `Scale.FIT`, que mantém a proporção 16:9 sem deformar o jogo. Mantive o `FIT` e acrescentei o modo de ecrã inteiro, em vez de usar `ENVELOP` (cortaria partes do HUD) ou `RESIZE` (obrigaria a recalcular todas as posições da interface).
+- Mudei a posição dos semáforos: em vez de 4 cantos fixos, cada semáforo é calculado a partir do sentido de quem chega, como numa estrada real (à direita e antes do cruzamento), com `posição = centro − d·58 + direita(d)·58`.
+- O quadrado preto é o símbolo do Phaser para textura não encontrada: a spritesheet `tlight.png` não estava a ser carregada. Corrigi o ficheiro e a linha de carregamento no `PreloadScene`.
+
+**Decisões:**
+- O autocarro é desenhado virado para a direita e rodado por código (`setRotation`), porque se move em qualquer ângulo; os frames da spritesheet servem para a animação (andar/travar) e não para a direção.
+- Corpo de física circular no autocarro: os retângulos do Arcade Physics não rodam com o sprite, e o círculo é igual em qualquer ângulo.
+- Movimento multiplicado pelo tempo do frame (`dt`), para o autocarro andar à mesma velocidade a 30 ou a 60 FPS.
+- Os carros autónomos vão circular sempre pela faixa da direita e respeitar o semáforo do seu sentido.
+
+**Utilização de Inteligência Artificial:**
+
+| Ferramenta | Finalidade | Resultado utilizado e decisões do estudante |
+|---|---|---|
+| Claude (Anthropic) | Geração parcial e revisão do código da cidade procedimental, do autocarro, dos semáforos e dos sensores V2I; geração do tileset e das spritesheets do autocarro e dos semáforos; explicação da matemática usada (resto da divisão, cos/sin, vetor "direita"). | Testei cada funcionalidade antes de fazer commit; detetei que os semáforos não apareciam e pedi explicação, tratava-se do preload(); corrigi a posição dos semáforos para que ficasse mais intuitivo para o utilizador; escolhi manter `Scale.FIT` com ecrã inteiro. |
+
+---
