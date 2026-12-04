@@ -11,6 +11,8 @@ export default class PreloadScene extends Phaser.Scene {
         const cx = GAME_WIDTH / 2, cy = GAME_HEIGHT / 2;
         // tileset da cidade: 18 peças de 48x48 lado a lado
         this.load.image('tiles', 'assets/images/tiles.png');
+        // spritesheets (cada frame tem o mesmo tamanho; os frames são numerados 0, 1, 2...)
+        this.load.spritesheet('bus', 'assets/images/bus.png', { frameWidth: 76, frameHeight: 34 });
 
         this.add.text(cx, cy - 70, 'MetroBus: Smart City', {
             fontFamily: 'Arial', fontSize: '42px', fontStyle: 'bold', color: '#ffffff'
@@ -32,6 +34,14 @@ export default class PreloadScene extends Phaser.Scene {
     }
 
     create() {
+        this.createAnimations();
         this.scene.start('Menu');
+    }
+
+    /** As animações são globais: criadas uma vez aqui, ficam disponíveis em todas as cenas. */
+    createAnimations() {
+        // autocarro: frames 0-1 a andar (letreiro pisca), 2-3 a travar (luzes de travão acesas)
+        this.anims.create({ key: 'bus-drive', frames: this.anims.generateFrameNumbers('bus', { start: 0, end: 1 }), frameRate: 3, repeat: -1 });
+        this.anims.create({ key: 'bus-brake', frames: this.anims.generateFrameNumbers('bus', { start: 2, end: 3 }), frameRate: 6, repeat: -1 });
     }
 }
