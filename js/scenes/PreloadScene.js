@@ -16,12 +16,16 @@ export default class PreloadScene extends Phaser.Scene {
         this.load.image('arrow', 'assets/images/arrow.png');
         this.load.image('icon-bolt', 'assets/images/icon-bolt.png');
         this.load.image('spark', 'assets/images/spark.png');      // partícula
+        this.load.image('smoke', 'assets/images/smoke.png');      // partícula (fumo dos acidentes)
+        this.load.image('cone', 'assets/images/cone.png');
+        this.load.image('wreck', 'assets/images/wreck.png');      // carro acidentado
         // spritesheets (cada frame tem o mesmo tamanho; os frames são numerados 0, 1, 2...)
         this.load.spritesheet('bus', 'assets/images/bus.png', { frameWidth: 76, frameHeight: 34 });
         this.load.spritesheet('tlight', 'assets/images/tlight.png', { frameWidth: 14, frameHeight: 34 });
         this.load.spritesheet('cars', 'assets/images/cars.png', { frameWidth: 40, frameHeight: 22 });
         this.load.spritesheet('ped', 'assets/images/ped.png', { frameWidth: 20, frameHeight: 20 });
         this.load.spritesheet('charger', 'assets/images/charger.png', { frameWidth: 30, frameHeight: 30 });
+        this.load.spritesheet('barrier', 'assets/images/barrier.png', { frameWidth: 46, frameHeight: 16 });
         this.add.text(cx, cy - 70, 'MetroBus: Smart City', {
             fontFamily: 'Arial', fontSize: '42px', fontStyle: 'bold', color: '#ffffff'
         }).setOrigin(0.5);
@@ -55,6 +59,9 @@ export default class PreloadScene extends Phaser.Scene {
         // carregador: brilho intermitente
         this.anims.create({ key: 'charger-glow', frames: this.anims.generateFrameNumbers('charger', { start: 0, end: 1 }), frameRate: 2.5, repeat: -1 });
         
+        // barreira das obras: luz intermitente
+        this.anims.create({ key: 'barrier-blink', frames: this.anims.generateFrameNumbers('barrier', { start: 0, end: 1 }), frameRate: 2, repeat: -1 });
+
         // peões: 4 variantes (linhas), 4 frames por linha; a andar usa os 4, parado alterna 2
         for (let v = 0; v < 4; v++) {
             this.anims.create({ key: `ped-walk-${v}`, frames: this.anims.generateFrameNumbers('ped', { start: v * 4, end: v * 4 + 3 }), frameRate: 8, repeat: -1 });

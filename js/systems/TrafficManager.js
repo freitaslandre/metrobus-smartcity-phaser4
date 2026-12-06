@@ -173,6 +173,11 @@ export default class TrafficManager {
         return { priorityGiven };
     }
 
+    /** Há algum carro na rua "edge"? (antes de criar um bloqueio, para não o pôr em cima de um carro) */
+    edgeHasCars(edge) {
+        return this.carList.some((c) => c.edge === edge);
+    }
+
     /** Visualização dos sensores (tecla TAB): ligações V2V, zonas V2I e carros à espera no semáforo. */
     drawSensors(req) {
         const g = this.debug;

@@ -5,6 +5,7 @@ import TrafficManager from '../systems/TrafficManager.js';
 import PassengerManager from '../systems/PassengerManager.js';
 import ChargingStation from '../entities/ChargingStation.js';
 import RoutePlanner from '../world/RoutePlanner.js';
+import BlockageManager from '../systems/BlockageManager.js';
 import { GAME_WIDTH, GAME_HEIGHT, TILE, LEVELS, ROAD_HALF, BUS, SCORE, BATTERY } from '../config.js';
 
 export default class GameScene extends Phaser.Scene {
@@ -44,6 +45,9 @@ export default class GameScene extends Phaser.Scene {
 
         // ---------- semáforos inteligentes, carros autónomos e peões
         this.traffic = new TrafficManager(this, city, this.level, this.rng);
+        // ---------- obras e acidentes (antes dos carros, para não ficarem em cima de uma barreira)
+        this.blockages = new BlockageManager(this, city, this.level, this.rng, this.traffic);
+        this.blockages.spawnInitial(this.bus);
         this.traffic.spawnCars(this.bus);
         this.traffic.spawnPedestrians();
         this.state = 'playing';
@@ -52,6 +56,8 @@ export default class GameScene extends Phaser.Scene {
 
         // ---------- colisão do autocarro com os tiles sólidos
         this.physics.add.collider(this.bus, this.layer, () => this.bus.bounce());
+        // ---------- colisão do autocarro com as barreiras das obras
+        this.physics.add.collider(this.bus, this.blockages.group, () => this.bus.bounce());
 
         // ---------- colisão do autocarro com os carros
         this.hitCooldown = 0;
@@ -111,6 +117,7 @@ export default class GameScene extends Phaser.Scene {
 
         // o minimapa não desenha a interface nem os efeitos (só a cidade e os marcadores)
         this.minimap.ignore([this.infoText, this.messageText, this.miniFrame, this.arrow, this.routeG, this.chargeFx, this.traffic.debug]);
+        for (const blk of this.blockages.blocks) this.minimap.ignore(blk.parts);
         this.replan(true);
         this.showMessage(`Nível ${this.level.id}: ${this.level.name} — segue a linha P1, P2... e volta à CENTRAL`, '#39e58c');
 
@@ -141,6 +148,19 @@ export default class GameScene extends Phaser.Scene {
         // paragens: embarque/desembarque e pedidos on-demand
         for (const ev of this.passengers.update(dt, this.bus)) this.handlePassengerEvent(ev);
         if (this.state !== 'playing') return;
+
+        // obras e acidentes: quando uma rua é cortada ou reaberta, a rota é recalculada logo
+        const b = this.blockages.update(dt, this.bus);
+        if (b.added) {
+            this.showMessage(`${b.added.type === 'obras' ? 'Obras' : 'Acidente'} na via! Rota recalculada`, '#ff4d5e');
+            this.sound.play('request');
+            this.cameras.main.flash(150, 255, 80, 80);
+            this.minimap.ignore(b.added.parts);
+            this.replan(false);
+        } else if (b.removed) {
+            this.showMessage('Via reaberta — rota atualizada', '#1fb6ff');
+            this.replan(false);
+        }
 
         // GPS: recalcula a rota várias vezes por segundo (o autocarro está sempre a mudar de sítio)
         this.routeTimer -= dt;
@@ -243,6 +263,13 @@ export default class GameScene extends Phaser.Scene {
             g.beginPath(); g.moveTo(pts[0].x, pts[0].y);
             for (let k = 1; k < pts.length; k++) g.lineTo(pts[k].x, pts[k].y);
             g.strokePath();
+        }
+        // bloqueios (X vermelho)
+        for (const blk of this.blockages.blocks) {
+            const { x, y } = blk.edge.mid;
+            g.lineStyle(30, 0xff4d5e, 1);
+            g.lineBetween(x - 70, y - 70, x + 70, y + 70);
+            g.lineBetween(x - 70, y + 70, x + 70, y - 70);
         }
         // carregadores (quadrados verdes)
         for (const c of this.chargers) { g.fillStyle(0x39e58c, 1); g.fillRect(c.edge.mid.x - 60, c.edge.mid.y - 60, 120, 120); }

@@ -109,6 +109,26 @@ export default class CityMap {
         return best;
     }
 
+    /**
+     * O grafo continua todo ligado sem a rua "skip"? Pesquisa em profundidade (DFS) a partir
+     * do primeiro cruzamento: se chegar a todos, a cidade não fica dividida.
+     * Usado para nunca criar bloqueios que deixem paragens inacessíveis.
+     */
+    isConnectedWithout(skip) {
+        const seen = new Set([this.nodes[0].id]);
+        const stack = [this.nodes[0]];
+        while (stack.length) {
+            const n = stack.pop();
+            for (const d in n.links) {
+                const { node, edge } = n.links[d];
+                if (edge === skip || edge.blocked || seen.has(node.id)) continue;
+                seen.add(node.id);
+                stack.push(node);
+            }
+        }
+        return seen.size === this.nodes.length;
+    }
+
     // ------------------------------------------------------------ ELEMENTOS
     /**
      * Posição no passeio ao lado de uma rua (onde ficam os abrigos). Fica do lado de baixo
