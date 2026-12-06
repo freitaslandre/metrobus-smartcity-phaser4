@@ -158,3 +158,56 @@
 | Ferramenta | Finalidade | Resultado utilizado e decisões do estudante |
 |---|---|---|
 | Claude (Anthropic) | Revisão e geração parcial do código dos carros autónomos (V2V), da densidade de fila nos semáforos e dos peões; geração das spritesheets dos carros e dos peões; explicação do produto escalar, do produto vetorial e da curva de Bézier usados. | Testei o tráfego e os peões antes de cada commit; detetei que os carros não tinham pisca de um lado só e que os peões ficavam presos na mesma passadeira, e pedi as correções; questionei a orientação dos sprites dos peões e optei por utilizar a rotação para as perspetivas. |
+
+---
+
+## Sessão 5 — 6 de dezembro de 2026 (manhã)
+
+**Objetivo:** Paragens e passageiros, gestão de bateria (Smart Grid), cálculo de rotas (GPS) com minimapa e bloqueios de via aleatórios.
+
+**Atividades realizadas:**
+- **Paragens e passageiros:**
+  - O `CityMap` passou a escolher ao acaso as ruas da Central de Transportes (perto do centro) e das paragens, afastadas umas das outras; o quarteirão da Central tem um edifício próprio.
+  - Criei a classe `BusStop` (abrigo, zona marcada na estrada, passageiros à espera animados e anel no destino atual) e o `PassengerManager`.
+  - A linha do nível é ordenada com a heurística do vizinho mais próximo a partir da Central e termina com o regresso à Central.
+  - Para servir uma paragem, o autocarro tem de ficar quase parado dentro da zona durante 1 s: saem alguns passageiros (pontos) e entram os que estão à espera.
+  - As entregas abaixo de um tempo de referência dão bónus. Surgem também pedidos on-demand noutras paragens, com prazo.
+  - Pontuação com penalizações (sinal vermelho, toques e colisões com carros), pontos a flutuar no ecrã e passagem ao nível seguinte mantendo os pontos.
+  - Seta à volta do autocarro a apontar para o destino.
+- **Bateria (Smart Grid):**
+  - O consumo depende da velocidade, da lotação e da dificuldade do nível.
+  - Criei a classe `ChargingStation`, com a spritesheet `charger.png`: parado na zona SMART GRID, a bateria carrega, com partículas e som.
+  - Abaixo de 20% aparece um aviso, abaixo de 12% o autocarro fica mais lento e a 0% o jogo termina.
+  - A bateria que sobra no fim do nível soma-se ao bónus.
+- **GPS e minimapa:**
+  - Criei o `RoutePlanner`, que calcula o caminho mais curto com o algoritmo de Dijkstra. Parte do destino (as duas pontas da rua da paragem), calcula a distância de todos os cruzamentos até lá e depois segue o caminho a partir da rua onde está o autocarro.
+  - A rota é recalculada várias vezes por segundo e desenhada na estrada.
+  - O tempo de referência das entregas passou a usar o comprimento real da rota.
+  - Minimapa com uma segunda câmara, com zoom para a cidade inteira caber num canto, mostrando a rota, as paragens, os pedidos on-demand, os carregadores, a Central e o autocarro.
+- **Obras e acidentes:**
+  - Criei as classes `RoadBlock` (barreiras animadas, cones, carro acidentado com fumo e zona de colisão) e `BlockageManager`.
+  - A partir do nível 2, surgem ruas cortadas ao acaso, que reabrem passado algum tempo.
+  - Uma rua bloqueada é ignorada pelo Dijkstra (a rota contorna-a e é recalculada logo) e pelos carros autónomos, e o autocarro bate nas barreiras.
+  - Antes de cortar uma rua, uma pesquisa em profundidade (DFS) confirma que a cidade continua toda ligada.
+
+**Problemas:**
+- Ao recomeçar o nível (por exemplo, depois de atropelar um peão), o jogo parava com o erro `t.off is not a function`.
+- Os passageiros a bordo apareciam como `undefined`/`NaN`, porque o autocarro não tinha essa propriedade.
+- Dúvidas ao aplicar as alterações: se a linha `const rng = this.rng;` do `buildTiles()` devia ser removida, e como devia ficar o `levelComplete()` com o bónus da bateria.
+
+**Solução:**
+- O peão guardava o seu desvio pessoal numa propriedade chamada `off`. Como todos os objetos do Phaser têm um método `off()` para desligar eventos, a propriedade escondia o método e, ao destruir a cena, o Phaser tentava chamar um objeto como se fosse uma função. Mudei o nome da propriedade para `jitter`.
+- Acrescentei `this.passengers = 0;` no construtor do `Bus`.
+- A linha `const rng = this.rng;` tem de ficar, porque o bloco seguinte usa o `rng`. No `levelComplete()`, o bónus passou a ser `SCORE.levelBonus + Math.round(this.bus.battery)`.
+
+**Decisões:**
+- O nível 1 não tem bloqueios (rotas diretas), como previsto no relatório inicial; os bloqueios começam no nível 2.
+- Os bloqueios nunca ficam em ruas com paragens, carregadores ou a Central, nem perto do autocarro, nem em cima de carros, e nunca dividem a cidade.
+- Os marcadores do minimapa são desenhados no mundo, muito grandes, e a câmara principal ignora-os; o minimapa ignora a interface e os efeitos.
+- O Dijkstra parte do destino em vez de partir do autocarro, porque assim o mesmo cálculo serve para qualquer posição do autocarro.
+
+**Utilização de Inteligência Artificial:**
+
+| Ferramenta | Finalidade | Resultado utilizado e decisões do estudante |
+|---|---|---|
+| Claude (Anthropic) | Geração parcial e revisão do código das paragens e passageiros, da bateria e carregadores, do cálculo de rotas com Dijkstra, do minimapa e dos bloqueios de via; geração das imagens e spritesheets (abrigo, seta, carregador, barreira, cone, carro acidentado, partículas); deteção, durante os testes, do erro da propriedade `off` e explicação da causa. | Testei cada funcionalidade antes de fazer commit; fiz um commit próprio para a correção do erro ao recomeçar o nível; esclareci dúvidas sobre o `rng` e o `levelComplete()` antes de alterar o código; mantive o nível 1 sem bloqueios, como previsto no relatório inicial. |
