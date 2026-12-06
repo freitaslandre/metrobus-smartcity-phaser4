@@ -20,6 +20,7 @@ export default class Bus extends Phaser.Physics.Arcade.Sprite {
 
         this.heading = angleRad;     // direção em radianos (0 = Este, a imagem está virada para a direita)
         this.speed = 0;              // velocidade escalar (negativa = marcha-atrás)
+        this.passengers = 0;         // passageiros a bordo        
         this.isBraking = false;
         this.setRotation(angleRad);
         this.play('bus-drive');

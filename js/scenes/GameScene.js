@@ -2,7 +2,8 @@ import Phaser from '../phaser.js';
 import CityMap, { T } from '../world/CityMap.js';
 import Bus from '../entities/Bus.js';
 import TrafficManager from '../systems/TrafficManager.js';
-import { GAME_WIDTH, GAME_HEIGHT, TILE, LEVELS, ROAD_HALF, BUS } from '../config.js';
+import PassengerManager from '../systems/PassengerManager.js';
+import { GAME_WIDTH, GAME_HEIGHT, TILE, LEVELS, ROAD_HALF, BUS, SCORE } from '../config.js';
 
 export default class GameScene extends Phaser.Scene {
     constructor() { super('Game'); }
@@ -11,6 +12,7 @@ export default class GameScene extends Phaser.Scene {
         this.levelIndex = data.level ?? 0;
         // semente: com a mesma semente, a cidade gerada é sempre igual (aleatoriedade controlada)
         this.seed = data.seed ?? String(Date.now() % 1000000);
+        this.score = data.score ?? 0;          // a pontuação passa de um nível para o seguinte
     }
 
     create() {
@@ -25,12 +27,15 @@ export default class GameScene extends Phaser.Scene {
         this.layer.setCollisionBetween(T.SIDEWALK, T.DEPOT);    // passeios e quarteirões são sólidos
         this.physics.world.setBounds(0, 0, city.width, city.height);
 
-        // ---------- autocarro: começa numa rua horizontal perto do centro, na faixa da direita (+24 px)
-        const start = city.nodeAt(Math.floor(city.cols / 2) - 1, Math.floor(city.rows / 2)).links.E.edge;
-        this.bus = new Bus(this, start.mid.x, start.mid.y + 24, 0);
+        // ---------- paragens, passageiros e Central de Transportes
+        this.passengers = new PassengerManager(this, city, this.level, this.rng);
+
+        // ---------- autocarro: começa na Central, na faixa da direita (+24 px)
+        const depot = city.features.depot;
+        this.bus = new Bus(this, depot.mid.x - 30, depot.mid.y + 24, 0);
         this.prevBus = { x: this.bus.x, y: this.bus.y };   // posição no frame anterior (para saber de onde veio)
 
-        // ---------- semáforos inteligentes
+        // ---------- semáforos inteligentes, carros autónomos e peões
         this.traffic = new TrafficManager(this, city, this.level, this.rng);
         this.traffic.spawnCars(this.bus);
         this.traffic.spawnPedestrians();
@@ -48,8 +53,8 @@ export default class GameScene extends Phaser.Scene {
         // ---------- atropelar um peão: só conta se o peão estiver na estrada e o autocarro em andamento
         this.physics.add.overlap(this.bus, this.traffic.peds, (bus, ped) => this.onPedestrianHit(ped),
             (bus, ped) => ped.onRoad && Math.abs(this.bus.speed) > 12 && this.state === 'playing');
-        
-            // ---------- câmara: segue o autocarro com suavização (lerp 0.12)
+
+        // ---------- câmara: segue o autocarro com suavização (lerp 0.12)
         const cam = this.cameras.main;
         cam.setBounds(0, 0, city.width, city.height);
         cam.startFollow(this.bus, true, 0.12, 0.12);
@@ -72,6 +77,11 @@ export default class GameScene extends Phaser.Scene {
             fontFamily: 'Arial', fontSize: '22px', fontStyle: 'bold', color: '#ffffff', backgroundColor: '#0e1726dd', padding: { x: 12, y: 6 }
         }).setOrigin(0.5).setScrollFactor(0).setDepth(50).setVisible(false);
 
+        // ---------- seta à volta do autocarro a apontar para o destino atual
+        this.arrow = this.add.image(0, 0, 'arrow').setDepth(8).setScale(0.8).setAlpha(0.9);
+        this.passengers.setPar(this.distanceToTarget() * 1.4);
+        this.showMessage(`Nível ${this.level.id}: ${this.level.name} — segue a linha P1, P2... e volta à CENTRAL`, '#39e58c');
+
         this.input.keyboard.on('keydown-R', () => this.scene.restart({ level: this.levelIndex }));   // nova cidade
         this.input.keyboard.once('keydown-ESC', () => this.scene.start('Menu'));
         // F: alterna ecrã inteiro
@@ -92,9 +102,90 @@ export default class GameScene extends Phaser.Scene {
         }
         this.checkRedLight();
 
+        // paragens: embarque/desembarque e pedidos on-demand
+        for (const ev of this.passengers.update(dt, this.bus)) this.handlePassengerEvent(ev);
+        if (this.state !== 'playing') return;
+
+        this.updateArrow();
         this.prevBus.x = this.bus.x;
         this.prevBus.y = this.bus.y;
-        this.infoText.setText(`Infrações: ${this.infractions}   ·   ${Math.round(Math.abs(this.bus.speed) / 4)} km/h`);
+
+        const p = this.passengers;
+        const target = p.target === p.depot ? 'CENTRAL' : p.target.label;
+        const pedidos = p.activeOnDemand.map((s) => `  ·  ★ ${s.label}: ${Math.ceil(s.onDemand)}s`).join('');
+        const serving = p.serveProgress > 0 ? `  ·  a embarcar ${Math.round(p.serveProgress * 100)}%` : '';
+        this.infoText.setText(`Pontos: ${this.score}   ·   Passageiros: ${this.bus.passengers}/${BUS.capacity}   ·   Destino: ${target}` +
+            `   ·   Infrações: ${this.infractions}${pedidos}${serving}`);
+    }
+
+    /** Distância em linha reta do autocarro ao destino atual. */
+    distanceToTarget() {
+        const t = this.passengers.target.edge.mid;
+        return Math.hypot(t.x - this.bus.x, t.y - this.bus.y);
+    }
+
+    /** A seta fica a 60 px do autocarro, rodada na direção do destino (some quando está perto). */
+    updateArrow() {
+        const t = this.passengers.target.edge.mid;
+        const ang = Math.atan2(t.y - this.bus.y, t.x - this.bus.x);
+        this.arrow.setPosition(this.bus.x + Math.cos(ang) * 60, this.bus.y + Math.sin(ang) * 60).setRotation(ang);
+        this.arrow.setVisible(this.distanceToTarget() > 120);
+    }
+
+    /** Trata os eventos devolvidos pelo PassengerManager. */
+    handlePassengerEvent(ev) {
+        const bus = this.bus;
+        switch (ev.type) {
+            case 'served': {
+                this.addScore(ev.points, bus.x, bus.y);
+                const who = ev.isDepot ? 'Central' : ev.stop.label;
+                let msg = `${who}: ${ev.alight} saíram`;
+                if (!ev.isDepot) msg += `, ${ev.board} entraram`;
+                if (ev.quick && ev.alight > 0) msg += ' — entrega rápida!';
+                this.showMessage(msg, ev.quick && ev.alight > 0 ? '#ffc93c' : '#ffffff');
+                this.sound.play(ev.quick && ev.alight > 0 ? 'bonus' : 'ding');
+                // tempo de referência para a próxima entrega (por agora com a distância em linha reta)
+                this.passengers.setPar(this.distanceToTarget() * 1.4);
+                break;
+            }
+            case 'ondemand-new':
+                this.showMessage(`Pedido on-demand em ${ev.stop.label}! (${this.level.onDemandTime}s)`, '#ff5ce1');
+                this.sound.play('request');
+                break;
+            case 'ondemand-done':
+                this.addScore(ev.points, bus.x, bus.y);
+                this.showMessage(`Pedido on-demand cumprido: +${ev.points}`, '#ff5ce1');
+                this.sound.play('bonus');
+                break;
+            case 'ondemand-expired':
+                this.showMessage(`O pedido em ${ev.stop.label} expirou`, '#9fb3c8');
+                break;
+            case 'level-complete':
+                this.levelComplete();
+                break;
+        }
+    }
+
+    /** Soma pontos (nunca abaixo de 0) e mostra-os a subir e a desaparecer no sítio onde aconteceram. */
+    addScore(points, x, y) {
+        if (!points) return;
+        this.score = Math.max(0, this.score + points);
+        const txt = this.add.text(x, y - 30, (points > 0 ? '+' : '') + points, {
+            fontFamily: 'Arial', fontSize: '24px', fontStyle: 'bold', color: points > 0 ? '#ffc93c' : '#ff4d5e', stroke: '#000', strokeThickness: 5
+        }).setOrigin(0.5).setDepth(15);
+        this.tweens.add({ targets: txt, y: y - 90, alpha: 0, duration: 1100, onComplete: () => txt.destroy() });
+    }
+
+    /** Nível concluído (provisório): bónus, mensagem e passagem ao nível seguinte. */
+    levelComplete() {
+        if (this.state !== 'playing') return;
+        this.state = 'complete';
+        this.bus.body.setVelocity(0, 0);
+        this.addScore(SCORE.levelBonus, this.bus.x, this.bus.y);
+        this.sound.play('levelup');
+        this.showMessage(`NÍVEL ${this.level.id} CONCLUÍDO! +${SCORE.levelBonus}`, '#39e58c');
+        const next = (this.levelIndex + 1) % LEVELS.length;
+        this.time.delayedCall(3000, () => this.scene.restart({ level: next, score: this.score, seed: this.seed }));
     }
 
     /**
@@ -112,6 +203,7 @@ export default class GameScene extends Phaser.Scene {
             const axis = Math.abs(dx) > Math.abs(dy) ? 'EW' : 'NS';
             if (light && light.stateFor(axis) === 'red' && Math.abs(bus.speed) > 15) {
                 this.infractions++;
+                this.addScore(SCORE.redLight, bus.x, bus.y);
                 this.sound.play('whistle');
                 this.showMessage('Passaste o sinal vermelho!', '#ff4d5e');
             }
@@ -132,10 +224,12 @@ export default class GameScene extends Phaser.Scene {
         if (this.hitCooldown > 0 || impact < 25) return;
         this.hitCooldown = 0.8;    // evita contar a mesma colisão em vários frames seguidos
         if (impact >= BUS.seriousCrashSpeed) {
+            this.addScore(SCORE.seriousCrash, bus.x, bus.y);
             this.sound.play('crash');
             this.cameras.main.shake(350, 0.012);
             this.showMessage('Colisão grave!', '#ff4d5e');
         } else {
+            this.addScore(SCORE.carBump, bus.x, bus.y);
             this.sound.play('bump');
             this.cameras.main.shake(120, 0.004);
             this.showMessage('Tocaste num carro!', '#ffc93c');

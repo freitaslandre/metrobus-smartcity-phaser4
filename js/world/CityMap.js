@@ -42,8 +42,10 @@ export default class CityMap {
         this.edges = [];
         this.data = [];
         this.pedCorners = [];                           // grafo dos peões: esquinas dos passeios
-
+        this.features = { depot: null, stops: [] };     // ruas escolhidas para a central e as paragens
+        
         this.buildGraph();
+        this.placeFeatures();
         this.buildTiles();
         this.buildPedestrianGraph();
     }
@@ -65,7 +67,9 @@ export default class CityMap {
             const edge = {
                 id: this.edges.length, a, b,
                 axis: DIRS[dir].axis,
-                mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+                mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+                blocked: false,       // rua cortada (obras/acidente)
+                feature: null         // 'depot' | 'stop' quando tem um elemento da cidade
             };
             this.edges.push(edge);
             a.links[dir] = { node: b, edge };
@@ -92,6 +96,54 @@ export default class CityMap {
         return this.nodeAt(i, j);
     }
 
+    // ------------------------------------------------------------ ELEMENTOS
+    /**
+     * Posição no passeio ao lado de uma rua (onde ficam os abrigos). Fica do lado de baixo
+     * (ruas horizontais) ou da direita (ruas verticais), exceto na borda do mapa.
+     */
+    sideOf(edge) {
+        if (edge.axis === 'EW') {
+            const south = edge.a.j < this.rows - 1;
+            return { x: edge.mid.x, y: edge.mid.y + (south ? 72 : -72), side: south ? 1 : -1 };
+        }
+        const east = edge.a.i < this.cols - 1;
+        return { x: edge.mid.x + (east ? 72 : -72), y: edge.mid.y, side: east ? 1 : -1 };
+    }
+
+    /** Escolhe ao acaso as ruas da Central de Transportes e das paragens, afastadas entre si. */
+    placeFeatures() {
+        const rng = this.rng;
+        const free = () => this.edges.filter((e) => !e.feature);
+        const farFrom = (e, list, min) => list.every((o) => Math.hypot(o.mid.x - e.mid.x, o.mid.y - e.mid.y) >= min);
+
+        // Central de Transportes: numa rua horizontal perto do centro do mapa
+        const cx = this.width / 2, cy = this.height / 2;
+        const central = this.edges.filter((e) => e.axis === 'EW' && Math.hypot(e.mid.x - cx, e.mid.y - cy) < CELL * 1.6);
+        const depot = rng.pick(central.length ? central : this.edges);
+        depot.feature = 'depot';
+        this.features.depot = depot;
+
+        // paragens: as da linha regular + extra (usadas pelos pedidos on-demand)
+        const placed = [depot];
+        const total = this.level.routeStops + this.level.extraStops;
+        let guard = 0;
+        while (this.features.stops.length < total && guard++ < 1000) {
+            const e = rng.pick(free());
+            if (!farFrom(e, placed, CELL * 1.2)) continue;
+            e.feature = 'stop';
+            this.features.stops.push(e);
+            placed.push(e);
+        }
+    }
+
+    /** Quarteirão ao lado de uma rua (do lado do passeio onde ficam os elementos). */
+    blockBeside(edge) {
+        const s = this.sideOf(edge);
+        const bi = Math.floor(s.x / CELL), bj = Math.floor(s.y / CELL);
+        if (bi < 0 || bj < 0 || bi >= this.cols - 1 || bj >= this.rows - 1) return null;
+        return { bi, bj };
+    }
+
     // ------------------------------------------------------------ TILES
     /**
      * Preenche a matriz de tiles. Cada período de 8 tiles tem 2 de estrada e 6 de quarteirão:
@@ -101,11 +153,14 @@ export default class CityMap {
         const rng = this.rng;
         // tipo de cada quarteirão, sorteado com pesos (weightedPick favorece os primeiros da lista)
         const blockTypes = [];
+        const depotBlock = this.blockBeside(this.features.depot);   // quarteirão do edifício da Central
         for (let bj = 0; bj < this.rows - 1; bj++) {
             blockTypes[bj] = [];
             for (let bi = 0; bi < this.cols - 1; bi++) {
+                let type = rng.weightedPick(['buildings', 'buildings', 'buildings', 'solar', 'park', 'plaza']);
+                if (depotBlock && depotBlock.bi === bi && depotBlock.bj === bj) type = 'depot';
                 blockTypes[bj][bi] = {
-                    type: rng.weightedPick(['buildings', 'buildings', 'buildings', 'solar', 'park', 'plaza']),
+                    type,
                     roofs: [rng.pick([T.ROOF_GRAY, T.ROOF_BRICK, T.ROOF_BLUE, T.ROOF_DARK]), rng.pick([T.ROOF_GRAY, T.ROOF_BRICK, T.ROOF_BLUE])]
                 };
             }
@@ -135,6 +190,7 @@ export default class CityMap {
     innerTile(b, x, y) {
         const rng = this.rng;
         switch (b.type) {
+            case 'depot': return T.DEPOT;
             case 'park': return rng.frac() < 0.45 ? T.PARK_TREE : T.PARK;
             case 'plaza': return (x === 0 || x === 3 || y === 0 || y === 3) && rng.frac() < 0.5 ? T.PARK_TREE : T.PLAZA;
             case 'solar': return (x < 2) === (y < 2) ? T.ROOF_SOLAR : b.roofs[0];

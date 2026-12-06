@@ -11,6 +11,9 @@ export default class PreloadScene extends Phaser.Scene {
         const cx = GAME_WIDTH / 2, cy = GAME_HEIGHT / 2;
         // tileset da cidade: 18 peças de 48x48 lado a lado
         this.load.image('tiles', 'assets/images/tiles.png');
+        // imagens simples (sem animação)
+        this.load.image('shelter', 'assets/images/shelter.png');
+        this.load.image('arrow', 'assets/images/arrow.png');
         // spritesheets (cada frame tem o mesmo tamanho; os frames são numerados 0, 1, 2...)
         this.load.spritesheet('bus', 'assets/images/bus.png', { frameWidth: 76, frameHeight: 34 });
         this.load.spritesheet('tlight', 'assets/images/tlight.png', { frameWidth: 14, frameHeight: 34 });
