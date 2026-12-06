@@ -4,6 +4,7 @@ import Bus from '../entities/Bus.js';
 import TrafficManager from '../systems/TrafficManager.js';
 import PassengerManager from '../systems/PassengerManager.js';
 import ChargingStation from '../entities/ChargingStation.js';
+import RoutePlanner from '../world/RoutePlanner.js';
 import { GAME_WIDTH, GAME_HEIGHT, TILE, LEVELS, ROAD_HALF, BUS, SCORE, BATTERY } from '../config.js';
 
 export default class GameScene extends Phaser.Scene {
@@ -70,6 +71,23 @@ export default class GameScene extends Phaser.Scene {
         cam.setBounds(0, 0, city.width, city.height);
         cam.startFollow(this.bus, true, 0.12, 0.12);
 
+        // ---------- minimapa: segunda câmara, com zoom para a cidade inteira caber em 250 px de largura
+        const mmW = 250, mmH = Math.round(250 * city.height / city.width);
+        this.minimapRect = { x: GAME_WIDTH - mmW - 14, y: 74, w: mmW, h: mmH };
+        this.minimap = this.cameras.add(this.minimapRect.x, this.minimapRect.y, mmW, mmH)
+            .setZoom(mmW / city.width).setName('minimap').setBackgroundColor('#0e1726');
+        this.minimap.centerOn(city.width / 2, city.height / 2);
+        this.miniFrame = this.add.rectangle(this.minimapRect.x - 3, this.minimapRect.y - 3, mmW + 6, mmH + 6)
+            .setOrigin(0).setStrokeStyle(3, 0x1fb6ff).setScrollFactor(0).setDepth(60);
+
+        // ---------- GPS: rota mais curta até ao destino (Dijkstra), desenhada no mundo e no minimapa
+        this.planner = new RoutePlanner(city);
+        this.routeG = this.add.graphics().setDepth(1.5);   // linha fina na vista principal
+        this.miniG = this.add.graphics().setDepth(30);     // marcadores grandes, só para o minimapa
+        cam.ignore(this.miniG);
+        this.routeTimer = 0;
+        this.miniTimer = 0;
+
         // ---------- teclado: setas ou WASD; espaço = buzina
         const K = Phaser.Input.Keyboard.KeyCodes;
         this.keys = this.input.keyboard.addKeys({
@@ -90,7 +108,10 @@ export default class GameScene extends Phaser.Scene {
 
         // ---------- seta à volta do autocarro a apontar para o destino atual
         this.arrow = this.add.image(0, 0, 'arrow').setDepth(8).setScale(0.8).setAlpha(0.9);
-        this.passengers.setPar(this.distanceToTarget() * 1.4);
+
+        // o minimapa não desenha a interface nem os efeitos (só a cidade e os marcadores)
+        this.minimap.ignore([this.infoText, this.messageText, this.miniFrame, this.arrow, this.routeG, this.chargeFx, this.traffic.debug]);
+        this.replan(true);
         this.showMessage(`Nível ${this.level.id}: ${this.level.name} — segue a linha P1, P2... e volta à CENTRAL`, '#39e58c');
 
         this.input.keyboard.on('keydown-R', () => this.scene.restart({ level: this.levelIndex }));   // nova cidade
@@ -121,6 +142,12 @@ export default class GameScene extends Phaser.Scene {
         for (const ev of this.passengers.update(dt, this.bus)) this.handlePassengerEvent(ev);
         if (this.state !== 'playing') return;
 
+        // GPS: recalcula a rota várias vezes por segundo (o autocarro está sempre a mudar de sítio)
+        this.routeTimer -= dt;
+        if (this.routeTimer <= 0) this.replan(false);
+        this.miniTimer -= dt;
+        if (this.miniTimer <= 0) { this.drawMinimap(); this.miniTimer = 0.1; }
+
         this.updateArrow();
         this.prevBus.x = this.bus.x;
         this.prevBus.y = this.bus.y;
@@ -135,7 +162,7 @@ export default class GameScene extends Phaser.Scene {
         this.infoText.setColor(this.bus.battery < 20 && !this.charging ? '#ff4d5e' : '#ffffff');
     }
 
-    
+
     /**
      * Gestão energética (CONCEITO 1 — Smart Grid).
      * O consumo cresce com a velocidade e com a lotação; parado numa estação SMART GRID
@@ -175,6 +202,67 @@ export default class GameScene extends Phaser.Scene {
         return Math.hypot(t.x - this.bus.x, t.y - this.bus.y);
     }
 
+    /**
+     * Recalcula a rota até ao destino atual (CONCEITO 2 — roteamento dinâmico).
+     * @param {boolean} newLeg  true quando o destino mudou: define o tempo de referência da entrega
+     */
+    replan(newLeg) {
+        this.routeTimer = 0.35;
+        this.route = this.planner.plan(this.bus.x, this.bus.y, this.passengers.target.edge);
+        if (newLeg) this.passengers.setPar(this.route.length);
+        this.drawRoute();
+    }
+
+    /** Linha amarela semitransparente na estrada, com um ponto em cada cruzamento por onde passa. */
+    drawRoute() {
+        const g = this.routeG;
+        g.clear();
+        const pts = this.route.points;
+        if (pts.length < 2) return;
+        g.lineStyle(8, 0xffc93c, 0.45);
+        g.beginPath();
+        g.moveTo(pts[0].x, pts[0].y);
+        for (let k = 1; k < pts.length; k++) g.lineTo(pts[k].x, pts[k].y);
+        g.strokePath();
+        g.fillStyle(0xffc93c, 0.7);
+        for (let k = 1; k < pts.length - 1; k++) g.fillCircle(pts[k].x, pts[k].y, 7);
+    }
+
+    /**
+     * Marcadores do minimapa. Estão no mundo, mas são enormes (o minimapa tem zoom ~0,1)
+     * e a câmara principal ignora-os, por isso só se veem no minimapa.
+     */
+    drawMinimap() {
+        const g = this.miniG;
+        g.clear();
+        const pulse = 0.6 + 0.4 * Math.sin(this.time.now / 160);
+        // rota
+        const pts = this.route.points;
+        if (pts.length > 1) {
+            g.lineStyle(44, 0xffc93c, 0.9);
+            g.beginPath(); g.moveTo(pts[0].x, pts[0].y);
+            for (let k = 1; k < pts.length; k++) g.lineTo(pts[k].x, pts[k].y);
+            g.strokePath();
+        }
+        // carregadores (quadrados verdes)
+        for (const c of this.chargers) { g.fillStyle(0x39e58c, 1); g.fillRect(c.edge.mid.x - 60, c.edge.mid.y - 60, 120, 120); }
+        // paragens da linha (brancas) e pedidos on-demand (cor-de-rosa a pulsar)
+        for (const s of this.passengers.allStops) {
+            if (s.onDemand > 0) { g.fillStyle(0xff5ce1, pulse); g.fillCircle(s.edge.mid.x, s.edge.mid.y, 90); }
+            else if (this.passengers.route.includes(s)) { g.fillStyle(0xffffff, 0.9); g.fillCircle(s.edge.mid.x, s.edge.mid.y, 45); }
+        }
+        // central (quadrado laranja) e destino atual (anel amarelo)
+        const d = this.city.features.depot.mid;
+        g.fillStyle(0xff9f1c, 1); g.fillRect(d.x - 70, d.y - 70, 140, 140);
+        const t = this.passengers.target.edge.mid;
+        g.lineStyle(26, 0xffc93c, pulse); g.strokeCircle(t.x, t.y, 120);
+        // autocarro (círculo azul + traço na direção em que vai)
+        const bus = this.bus;
+        g.fillStyle(0x1fb6ff, 1); g.fillCircle(bus.x, bus.y, 80);
+        g.lineStyle(30, 0xffffff, 1);
+        g.lineBetween(bus.x, bus.y, bus.x + Math.cos(bus.heading) * 170, bus.y + Math.sin(bus.heading) * 170);
+    }
+
     /** A seta fica a 60 px do autocarro, rodada na direção do destino (some quando está perto). */
     updateArrow() {
         const t = this.passengers.target.edge.mid;
@@ -195,8 +283,8 @@ export default class GameScene extends Phaser.Scene {
                 if (ev.quick && ev.alight > 0) msg += ' — entrega rápida!';
                 this.showMessage(msg, ev.quick && ev.alight > 0 ? '#ffc93c' : '#ffffff');
                 this.sound.play(ev.quick && ev.alight > 0 ? 'bonus' : 'ding');
-                // tempo de referência para a próxima entrega (por agora com a distância em linha reta)
-                this.passengers.setPar(this.distanceToTarget() * 1.4);
+                // novo destino: nova rota e novo tempo de referência
+                this.replan(true);
                 break;
             }
             case 'ondemand-new':
@@ -224,6 +312,7 @@ export default class GameScene extends Phaser.Scene {
         const txt = this.add.text(x, y - 30, (points > 0 ? '+' : '') + points, {
             fontFamily: 'Arial', fontSize: '24px', fontStyle: 'bold', color: points > 0 ? '#ffc93c' : '#ff4d5e', stroke: '#000', strokeThickness: 5
         }).setOrigin(0.5).setDepth(15);
+        this.minimap.ignore(txt);
         this.tweens.add({ targets: txt, y: y - 90, alpha: 0, duration: 1100, onComplete: () => txt.destroy() });
     }
 

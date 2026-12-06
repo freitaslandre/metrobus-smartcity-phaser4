@@ -96,6 +96,19 @@ export default class CityMap {
         return this.nodeAt(i, j);
     }
 
+    /** Rua (aresta) mais próxima de um ponto: projeta o ponto em cada segmento e fica com o mais perto. */
+    nearestEdge(x, y) {
+        let best = null, bestD = Infinity;
+        for (const e of this.edges) {
+            // como as ruas são horizontais ou verticais, a projeção é só "prender" x e y ao segmento
+            const px = Math.max(Math.min(e.a.x, e.b.x), Math.min(Math.max(e.a.x, e.b.x), x));
+            const py = Math.max(Math.min(e.a.y, e.b.y), Math.min(Math.max(e.a.y, e.b.y), y));
+            const d = (px - x) ** 2 + (py - y) ** 2;
+            if (d < bestD) { bestD = d; best = e; }
+        }
+        return best;
+    }
+
     // ------------------------------------------------------------ ELEMENTOS
     /**
      * Posição no passeio ao lado de uma rua (onde ficam os abrigos). Fica do lado de baixo
