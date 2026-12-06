@@ -15,8 +15,8 @@ const PED_COLORS = 4;    // variantes (linhas) na spritesheet ped.png
 export default class Pedestrian extends Phaser.Physics.Arcade.Sprite {
     constructor(scene, manager, corner, rng) {
         // desvio pessoal fixo, para os peões não andarem todos exatamente na mesma linha
-        const off = { x: rng.between(-6, 6), y: rng.between(-6, 6) };
-        super(scene, corner.x + off.x, corner.y + off.y, 'ped', 0);
+        const jitter = { x: rng.between(-6, 6), y: rng.between(-6, 6) };
+        super(scene, corner.x + jitter.x, corner.y + jitter.y, 'ped', 0);
         scene.add.existing(this);
         scene.physics.add.existing(this);
         this.body.setCircle(7, 3, 3);
@@ -25,7 +25,7 @@ export default class Pedestrian extends Phaser.Physics.Arcade.Sprite {
 
         this.manager = manager;
         this.rng = rng;
-        this.off = off;
+        this.jitter = jitter;
         this.variant = rng.between(0, PED_COLORS - 1);
         this.corner = corner;          // esquina onde está (ou de onde partiu)
         this.prev = null;              // esquina anterior (para não voltar logo para trás)
@@ -44,14 +44,14 @@ export default class Pedestrian extends Phaser.Physics.Arcade.Sprite {
 
     /** Ponto de destino da ligação atual (com o desvio pessoal). */
     get target() {
-        return { x: this.link.to.x + this.off.x, y: this.link.to.y + this.off.y };
+        return { x: this.link.to.x + this.jitter.x, y: this.link.to.y + this.jitter.y };
     }
 
     /** Está na faixa de rodagem (e não no passeio)? */
     get onRoad() {
         if (this.state !== 'cross') return false;
         const t = this.target;
-        const d1 = Math.hypot(this.x - (this.corner.x + this.off.x), this.y - (this.corner.y + this.off.y));
+        const d1 = Math.hypot(this.x - (this.corner.x + this.jitter.x), this.y - (this.corner.y + this.jitter.y));
         const d2 = Math.hypot(this.x - t.x, this.y - t.y);
         return d1 > 22 && d2 > 22;
     }
