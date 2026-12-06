@@ -21,6 +21,7 @@ export default class Bus extends Phaser.Physics.Arcade.Sprite {
         this.heading = angleRad;     // direção em radianos (0 = Este, a imagem está virada para a direita)
         this.speed = 0;              // velocidade escalar (negativa = marcha-atrás)
         this.passengers = 0;         // passageiros a bordo        
+        this.battery = 100;          // bateria em % (gerida pela GameScene)
         this.isBraking = false;
         this.setRotation(angleRad);
         this.play('bus-drive');
@@ -33,6 +34,10 @@ export default class Bus extends Phaser.Physics.Arcade.Sprite {
      */
     drive(dt, input) {
         const { throttle, steer } = input;
+        // bateria fraca: velocidade máxima reduzida; sem bateria não anda
+        let maxSpeed = BUS.maxSpeed;
+        if (this.battery <= 0) maxSpeed = 0;
+        else if (this.battery < 12) maxSpeed *= 0.55;
 
         this.isBraking = false;
         if (throttle > 0) {
@@ -46,7 +51,7 @@ export default class Bus extends Phaser.Physics.Arcade.Sprite {
             const d = BUS.drag * dt;
             this.speed = Math.abs(this.speed) <= d ? 0 : this.speed - Math.sign(this.speed) * d;
         }
-        this.speed = Phaser.Math.Clamp(this.speed, -BUS.reverseSpeed, BUS.maxSpeed);
+        this.speed = Phaser.Math.Clamp(this.speed, -BUS.reverseSpeed, maxSpeed);
 
         // viragem proporcional à velocidade (parado não vira); em marcha-atrás o sentido inverte
         const turnFactor = Phaser.Math.Clamp(Math.abs(this.speed) / 110, 0, 1);

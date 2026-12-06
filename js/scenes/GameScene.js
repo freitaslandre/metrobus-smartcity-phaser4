@@ -3,7 +3,8 @@ import CityMap, { T } from '../world/CityMap.js';
 import Bus from '../entities/Bus.js';
 import TrafficManager from '../systems/TrafficManager.js';
 import PassengerManager from '../systems/PassengerManager.js';
-import { GAME_WIDTH, GAME_HEIGHT, TILE, LEVELS, ROAD_HALF, BUS, SCORE } from '../config.js';
+import ChargingStation from '../entities/ChargingStation.js';
+import { GAME_WIDTH, GAME_HEIGHT, TILE, LEVELS, ROAD_HALF, BUS, SCORE, BATTERY } from '../config.js';
 
 export default class GameScene extends Phaser.Scene {
     constructor() { super('Game'); }
@@ -30,6 +31,11 @@ export default class GameScene extends Phaser.Scene {
         // ---------- paragens, passageiros e Central de Transportes
         this.passengers = new PassengerManager(this, city, this.level, this.rng);
 
+        // ---------- estações de carregamento (Smart Grid)
+        this.chargers = city.features.chargers.map((e) => new ChargingStation(this, city, e));
+        this.charging = false;
+        this.chargeSoundTimer = 0;
+
         // ---------- autocarro: começa na Central, na faixa da direita (+24 px)
         const depot = city.features.depot;
         this.bus = new Bus(this, depot.mid.x - 30, depot.mid.y + 24, 0);
@@ -53,6 +59,11 @@ export default class GameScene extends Phaser.Scene {
         // ---------- atropelar um peão: só conta se o peão estiver na estrada e o autocarro em andamento
         this.physics.add.overlap(this.bus, this.traffic.peds, (bus, ped) => this.onPedestrianHit(ped),
             (bus, ped) => ped.onRoad && Math.abs(this.bus.speed) > 12 && this.state === 'playing');
+
+        // ---------- partículas verdes enquanto carrega
+        this.chargeFx = this.add.particles(0, 0, 'spark', {
+            speed: { min: 10, max: 40 }, scale: { start: 0.8, end: 0 }, lifespan: 600, tint: 0x39e58c, frequency: 80, emitting: false
+        }).setDepth(10);
 
         // ---------- câmara: segue o autocarro com suavização (lerp 0.12)
         const cam = this.cameras.main;
@@ -94,6 +105,10 @@ export default class GameScene extends Phaser.Scene {
         if (this.hitCooldown > 0) this.hitCooldown -= dt;
         this.bus.drive(dt, this.readInput());
 
+        // bateria (Smart Grid)
+        this.updateBattery(dt);
+        if (this.state !== 'playing') return;
+
         // semáforos (com eventual pedido V2I do autocarro)
         const t = this.traffic.update(dt);
         if (t.priorityGiven) {
@@ -114,8 +129,44 @@ export default class GameScene extends Phaser.Scene {
         const target = p.target === p.depot ? 'CENTRAL' : p.target.label;
         const pedidos = p.activeOnDemand.map((s) => `  ·  ★ ${s.label}: ${Math.ceil(s.onDemand)}s`).join('');
         const serving = p.serveProgress > 0 ? `  ·  a embarcar ${Math.round(p.serveProgress * 100)}%` : '';
-        this.infoText.setText(`Pontos: ${this.score}   ·   Passageiros: ${this.bus.passengers}/${BUS.capacity}   ·   Destino: ${target}` +
+        const battery = `Bateria: ${Math.ceil(this.bus.battery)}%${this.charging ? ' ⚡' : ''}`;
+        this.infoText.setText(`Pontos: ${this.score}   ·   ${battery}   ·   Passageiros: ${this.bus.passengers}/${BUS.capacity}   ·   Destino: ${target}` +
             `   ·   Infrações: ${this.infractions}${pedidos}${serving}`);
+        this.infoText.setColor(this.bus.battery < 20 && !this.charging ? '#ff4d5e' : '#ffffff');
+    }
+
+    
+    /**
+     * Gestão energética (CONCEITO 1 — Smart Grid).
+     * O consumo cresce com a velocidade e com a lotação; parado numa estação SMART GRID
+     * a bateria carrega. A zero, o jogo acaba.
+     */
+    updateBattery(dt) {
+        const bus = this.bus;
+        const speedRatio = Math.abs(bus.speed) / BUS.maxSpeed;                       // 0 parado, 1 à velocidade máxima
+        const load = 1 + (bus.passengers / BUS.capacity) * BATTERY.loadFactor;      // lotação cheia = +50%
+        const drain = (BATTERY.idleDrain + speedRatio * BATTERY.speedDrain) * load * this.level.drainMul;
+        const before = bus.battery;
+        bus.battery -= drain * dt;
+
+        this.charging = Math.abs(bus.speed) < BUS.serveSpeed && this.chargers.some((c) => c.contains(bus.x, bus.y));
+        if (this.charging && bus.battery < 100) {
+            bus.battery += BATTERY.chargeRate * dt;
+            this.chargeFx.setPosition(bus.x, bus.y);
+            this.chargeFx.emitting = true;
+            this.chargeSoundTimer -= dt;
+            if (this.chargeSoundTimer <= 0) { this.sound.play('charge', { volume: 0.6 }); this.chargeSoundTimer = 0.5; }
+        } else {
+            this.chargeFx.emitting = false;
+        }
+        bus.battery = Phaser.Math.Clamp(bus.battery, 0, 100);
+
+        // aviso uma vez quando passa abaixo dos 20%
+        if (before >= 20 && bus.battery < 20) {
+            this.sound.play('request');
+            this.showMessage('Bateria fraca! Procura uma estação SMART GRID', '#ff4d5e');
+        }
+        if (bus.battery <= 0) this.gameOver('A bateria esgotou-se!');
     }
 
     /** Distância em linha reta do autocarro ao destino atual. */
@@ -176,14 +227,15 @@ export default class GameScene extends Phaser.Scene {
         this.tweens.add({ targets: txt, y: y - 90, alpha: 0, duration: 1100, onComplete: () => txt.destroy() });
     }
 
-    /** Nível concluído (provisório): bónus, mensagem e passagem ao nível seguinte. */
+    /** Nível concluído (provisório): bónus de nível + bónus da bateria que sobrou, e nível seguinte. */
     levelComplete() {
         if (this.state !== 'playing') return;
         this.state = 'complete';
         this.bus.body.setVelocity(0, 0);
-        this.addScore(SCORE.levelBonus, this.bus.x, this.bus.y);
+        const bonus = SCORE.levelBonus + Math.round(this.bus.battery);   // bónus de nível + bateria que sobrou
+        this.addScore(bonus, this.bus.x, this.bus.y);
         this.sound.play('levelup');
-        this.showMessage(`NÍVEL ${this.level.id} CONCLUÍDO! +${SCORE.levelBonus}`, '#39e58c');
+        this.showMessage(`NÍVEL ${this.level.id} CONCLUÍDO! +${bonus} (nível + bateria)`, '#39e58c');
         const next = (this.levelIndex + 1) % LEVELS.length;
         this.time.delayedCall(3000, () => this.scene.restart({ level: next, score: this.score, seed: this.seed }));
     }
@@ -250,6 +302,7 @@ export default class GameScene extends Phaser.Scene {
         this.state = 'over';
         this.bus.speed = 0;
         this.bus.body.setVelocity(0, 0);
+        this.chargeFx.emitting = false;
         this.physics.pause();
         this.sound.play('gameover');
         this.showMessage('FIM DE JOGO — ' + reason, '#ff4d5e');

@@ -42,7 +42,7 @@ export default class CityMap {
         this.edges = [];
         this.data = [];
         this.pedCorners = [];                           // grafo dos peões: esquinas dos passeios
-        this.features = { depot: null, stops: [] };     // ruas escolhidas para a central e as paragens
+        this.features = { depot: null, stops: [], chargers: [] };   // ruas da central, paragens e carregadores
         
         this.buildGraph();
         this.placeFeatures();
@@ -69,7 +69,7 @@ export default class CityMap {
                 axis: DIRS[dir].axis,
                 mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
                 blocked: false,       // rua cortada (obras/acidente)
-                feature: null         // 'depot' | 'stop' quando tem um elemento da cidade
+                feature: null         // 'depot' | 'stop' | 'charger' quando tem um elemento da cidade
             };
             this.edges.push(edge);
             a.links[dir] = { node: b, edge };
@@ -110,7 +110,7 @@ export default class CityMap {
         return { x: edge.mid.x + (east ? 72 : -72), y: edge.mid.y, side: east ? 1 : -1 };
     }
 
-    /** Escolhe ao acaso as ruas da Central de Transportes e das paragens, afastadas entre si. */
+    /** Escolhe ao acaso as ruas da Central, dos carregadores e das paragens, afastadas entre si. */
     placeFeatures() {
         const rng = this.rng;
         const free = () => this.edges.filter((e) => !e.feature);
@@ -123,10 +123,20 @@ export default class CityMap {
         depot.feature = 'depot';
         this.features.depot = depot;
 
-        // paragens: as da linha regular + extra (usadas pelos pedidos on-demand)
+        // estações de carregamento (Smart Grid): bem afastadas entre si e da Central
         const placed = [depot];
-        const total = this.level.routeStops + this.level.extraStops;
         let guard = 0;
+        while (this.features.chargers.length < this.level.chargers && guard++ < 500) {
+            const e = rng.pick(free());
+            if (!farFrom(e, placed, CELL * 2)) continue;
+            e.feature = 'charger';
+            this.features.chargers.push(e);
+            placed.push(e);
+        }
+
+        // paragens: as da linha regular + extra (usadas pelos pedidos on-demand)
+        const total = this.level.routeStops + this.level.extraStops;
+        guard = 0;
         while (this.features.stops.length < total && guard++ < 1000) {
             const e = rng.pick(free());
             if (!farFrom(e, placed, CELL * 1.2)) continue;
