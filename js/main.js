@@ -4,6 +4,8 @@ import PreloadScene from './scenes/PreloadScene.js';
 import MenuScene from './scenes/MenuScene.js';
 import GameScene from './scenes/GameScene.js';
 import HUD from './scenes/HUD.js';
+import InstructionsScene from './scenes/InstructionsScene.js';
+import GameOverScene from './scenes/GameOverScene.js';
 
 const config = {
     type: Phaser.AUTO,
@@ -21,7 +23,7 @@ const config = {
     },
     input: { activePointers: 3 },             // até 3 dedos (para o joystick no telemóvel)
     // a primeira cena da lista é a que arranca
-    scene: [PreloadScene, MenuScene, GameScene, HUD]
+    scene: [PreloadScene, MenuScene, InstructionsScene, GameScene, HUD, GameOverScene]
 };
 
 window.game = new Phaser.Game(config);

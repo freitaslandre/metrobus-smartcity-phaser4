@@ -6,6 +6,8 @@ import PassengerManager from '../systems/PassengerManager.js';
 import ChargingStation from '../entities/ChargingStation.js';
 import RoutePlanner from '../world/RoutePlanner.js';
 import BlockageManager from '../systems/BlockageManager.js';
+import Sfx from '../utils/Sfx.js';
+import Storage from '../utils/Storage.js';
 import { GAME_WIDTH, TILE, LEVELS, ROAD_HALF, BUS, SCORE, BATTERY, START_LIVES } from '../config.js';
 
 export default class GameScene extends Phaser.Scene {
@@ -17,11 +19,15 @@ export default class GameScene extends Phaser.Scene {
         this.seed = data.seed ?? String(Date.now() % 1000000);
         this.score = data.score ?? 0;          // a pontuação passa de um nível para o seguinte
         this.lives = data.lives ?? START_LIVES;
+        // totais acumulados ao longo dos níveis (para o ecrã de resultados)
+        this.totals = data.totals ?? { delivered: 0, infractions: 0, onDemand: 0, time: 0 };
     }
 
     create() {
         this.level = LEVELS[this.levelIndex];
         this.rng = new Phaser.Math.RandomDataGenerator([this.seed + '-' + this.level.id]);
+        this.sfx = new Sfx(this);              // efeitos sonoros (respeita a opção ON/OFF do menu)
+        this.elapsed = 0;                      // tempo de jogo neste nível
 
         // ---------- cidade: matriz gerada pelo CityMap + tileset PNG = Tilemap
         const city = this.city = new CityMap(this.level, this.rng);
@@ -98,11 +104,20 @@ export default class GameScene extends Phaser.Scene {
         const K = Phaser.Input.Keyboard.KeyCodes;
         this.keys = this.input.keyboard.addKeys({
             up: K.UP, down: K.DOWN, left: K.LEFT, right: K.RIGHT,
-            w: K.W, s: K.S, a: K.A, d: K.D, horn: K.SPACE, sensors: K.TAB
+            w: K.W, s: K.S, a: K.A, d: K.D, horn: K.SPACE, sensors: K.TAB, music: K.M
         });
-        this.keys.horn.on('down', () => this.sound.play('horn'));
-        // TAB: mostra/esconde os sensores (ligações V2V e zonas V2I)
-        this.keys.sensors.on('down', () => { this.traffic.showSensors = !this.traffic.showSensors; });
+        this.keys.horn.on('down', () => this.sfx.play('horn', { gap: 500 }));
+        // TAB: mostra/esconde os sensores (ligações V2V e zonas V2I); a escolha fica guardada
+        this.traffic.showSensors = Storage.getSettings().showSensors;
+        this.keys.sensors.on('down', () => {
+            this.traffic.showSensors = !this.traffic.showSensors;
+            const st = Storage.getSettings(); st.showSensors = this.traffic.showSensors; Storage.saveSettings(st);
+            this.toast(this.traffic.showSensors ? 'Sensores visíveis: ligações V2V e zonas V2I' : 'Sensores ocultos', '#1fb6ff');
+        });
+        // M: liga/desliga a música
+        this.keys.music.on('down', () => {
+            const st = Storage.getSettings(); st.music = !st.music; Storage.saveSettings(st); Sfx.startMusic(this);
+        });
 
         // o minimapa não desenha a interface nem os efeitos (só a cidade e os marcadores)
         this.minimap.ignore([this.routeG, this.chargeFx, this.traffic.debug]);
@@ -123,6 +138,7 @@ export default class GameScene extends Phaser.Scene {
     update(time, delta) {
         if (this.state !== 'playing') return;
         const dt = Math.min(delta / 1000, 0.05);   // em segundos; limitado para evitar saltos se o jogo engasgar
+        this.elapsed += dt;
         if (this.hitCooldown > 0) this.hitCooldown -= dt;
         this.bus.drive(dt, this.readInput());
 
@@ -135,7 +151,7 @@ export default class GameScene extends Phaser.Scene {
         if (this.v2iCooldown > 0) this.v2iCooldown -= dt;
         if (t.priorityGiven && this.v2iCooldown <= 0) {
             // som e mensagem no máximo a cada 8 s (o ícone V2I no cruzamento aparece sempre)
-            this.sound.play('v2i');
+            this.sfx.play('v2i');
             this.toast('V2I: semáforo deu prioridade ao autocarro', '#39e58c');
             this.v2iCooldown = 8;
         }
@@ -149,7 +165,7 @@ export default class GameScene extends Phaser.Scene {
         const b = this.blockages.update(dt, this.bus);
         if (b.added) {
             this.toast(`${b.added.type === 'obras' ? 'Obras' : 'Acidente'} na via! Rota recalculada`, '#ff4d5e');
-            this.sound.play('request');
+            this.sfx.play('request');
             this.cameras.main.flash(150, 255, 80, 80);
             this.minimap.ignore(b.added.parts);
             this.replan(false);
@@ -212,7 +228,7 @@ export default class GameScene extends Phaser.Scene {
             this.chargeFx.setPosition(bus.x, bus.y);
             this.chargeFx.emitting = true;
             this.chargeSoundTimer -= dt;
-            if (this.chargeSoundTimer <= 0) { this.sound.play('charge', { volume: 0.6 }); this.chargeSoundTimer = 0.5; }
+            if (this.chargeSoundTimer <= 0) { this.sfx.play('charge', { volume: 0.6 }); this.chargeSoundTimer = 0.5; }
         } else {
             this.chargeFx.emitting = false;
         }
@@ -220,7 +236,7 @@ export default class GameScene extends Phaser.Scene {
 
         // aviso uma vez quando passa abaixo dos 20%
         if (before >= 20 && bus.battery < 20) {
-            this.sound.play('request');
+            this.sfx.play('request');
             this.toast('Bateria fraca! Procura uma estação SMART GRID', '#ff4d5e');
         }
         if (bus.battery <= 0) this.gameOver('A bateria esgotou-se!');
@@ -305,19 +321,20 @@ export default class GameScene extends Phaser.Scene {
                 if (!ev.isDepot) msg += `, ${ev.board} entraram`;
                 if (ev.quick && ev.alight > 0) msg += ' — entrega rápida!';
                 this.toast(msg, ev.quick && ev.alight > 0 ? '#ffc93c' : '#ffffff');
-                this.sound.play(ev.quick && ev.alight > 0 ? 'bonus' : 'ding');
+                this.sfx.play(ev.quick && ev.alight > 0 ? 'bonus' : 'ding');
                 // novo destino: nova rota e novo tempo de referência
                 this.replan(true);
                 break;
             }
             case 'ondemand-new':
                 this.toast(`Pedido on-demand em ${ev.stop.label}! (${this.level.onDemandTime}s)`, '#ff5ce1');
-                this.sound.play('request');
+                this.sfx.play('request');
                 break;
             case 'ondemand-done':
+                this.totals.onDemand++;
                 this.addScore(ev.points, bus.x, bus.y);
                 this.toast(`Pedido on-demand cumprido: +${ev.points}`, '#ff5ce1');
-                this.sound.play('bonus');
+                this.sfx.play('bonus');
                 break;
             case 'ondemand-expired':
                 this.toast(`O pedido em ${ev.stop.label} expirou`, '#9fb3c8');
@@ -346,11 +363,18 @@ export default class GameScene extends Phaser.Scene {
         this.bus.body.setVelocity(0, 0);
         const bonus = SCORE.levelBonus + Math.round(this.bus.battery);   // bónus de nível + bateria que sobrou
         this.addScore(bonus, this.bus.x, this.bus.y);
-        this.sound.play('levelup');
+        this.sfx.play('levelup');
+        this.addTotals();
         this.updateHud();
-        this.events.emit('level-complete', { level: this.level, bonus, last: this.levelIndex >= LEVELS.length - 1 });
-        const next = (this.levelIndex + 1) % LEVELS.length;
-        this.time.delayedCall(3200, () => this.scene.restart({ level: next, score: this.score, lives: this.lives, seed: this.seed }));
+        const last = this.levelIndex >= LEVELS.length - 1;
+        this.events.emit('level-complete', { level: this.level, bonus, last });
+        this.time.delayedCall(3200, () => {
+            this.cameras.main.fadeOut(400);
+            this.cameras.main.once('camerafadeoutcomplete', () => {
+                if (last) this.finish(true, 'Concluíste todas as linhas!');
+                else this.scene.restart({ level: this.levelIndex + 1, score: this.score, lives: this.lives, totals: this.totals, seed: this.seed });
+            });
+        });
     }
 
     /**
@@ -369,7 +393,7 @@ export default class GameScene extends Phaser.Scene {
             if (light && light.stateFor(axis) === 'red' && Math.abs(bus.speed) > 15) {
                 this.infractions++;
                 this.addScore(SCORE.redLight, bus.x, bus.y);
-                this.sound.play('whistle');
+                this.sfx.play('whistle');
                 this.toast('Passaste o sinal vermelho!', '#ff4d5e');
             }
         } else if (!inside && this.inIntersection === node.id) {
@@ -379,23 +403,26 @@ export default class GameScene extends Phaser.Scene {
 
     /**
      * Colisão do autocarro com um carro. Encostar devagar não conta; a partir de 25 px/s é um toque,
-     * e acima de BUS.seriousCrashSpeed é uma colisão grave (mais tarde vai custar uma vida).
+     * e acima de BUS.seriousCrashSpeed é uma colisão grave, que custa uma vida.
      */
     onCarHit(car) {
         const bus = this.bus;
         const impact = Math.abs(bus.speed);
         car.speed = 0;
         bus.bounce();
-        if (this.hitCooldown > 0 || impact < 25) return;
+        if (this.hitCooldown > 0 || bus.invulnerable > 0 || impact < 25 || this.state !== 'playing') return;
         this.hitCooldown = 0.8;    // evita contar a mesma colisão em vários frames seguidos
         if (impact >= BUS.seriousCrashSpeed) {
+            this.lives--;
             this.addScore(SCORE.seriousCrash, bus.x, bus.y);
-            this.sound.play('crash');
+            this.sfx.play('crash');
             this.cameras.main.shake(350, 0.012);
-            this.toast('Colisão grave!', '#ff4d5e');
+            bus.invulnerable = 2;  // 2 s a piscar sem perder outra vida
+            this.toast(`Colisão grave! -1 vida (${Math.max(0, this.lives)} restantes)`, '#ff4d5e', 2500);
+            if (this.lives <= 0) this.gameOver('Ficaste sem vidas.');
         } else {
             this.addScore(SCORE.carBump, bus.x, bus.y);
-            this.sound.play('bump');
+            this.sfx.play('bump');
             this.cameras.main.shake(120, 0.004);
             this.toast('Tocaste num carro!', '#ffc93c');
         }
@@ -403,13 +430,13 @@ export default class GameScene extends Phaser.Scene {
 
     /** Atropelar um peão termina imediatamente o jogo. */
     onPedestrianHit(ped) {
-        this.sound.play('crash');
+        this.sfx.play('crash');
         this.cameras.main.shake(400, 0.015);
         ped.setTint(0xff4d5e);
         this.gameOver('Atropelaste um peão!');
     }
 
-    /** Fim de jogo provisório: pára tudo e recomeça (o ecrã de Game Over vem mais tarde). */
+    /** Fim de jogo: pára tudo e, passados 2 s, mostra o ecrã de resultados. */
     gameOver(reason) {
         if (this.state !== 'playing') return;
         this.state = 'over';
@@ -417,9 +444,29 @@ export default class GameScene extends Phaser.Scene {
         this.bus.body.setVelocity(0, 0);
         this.chargeFx.emitting = false;
         this.physics.pause();
-        this.sound.play('gameover');
+        this.sfx.play('gameover');
+        this.addTotals();
         this.events.emit('game-over', reason);
-        this.time.delayedCall(2500, () => this.scene.restart({ level: this.levelIndex }));
+        this.time.delayedCall(2000, () => this.finish(false, reason));
+    }
+
+    /** Soma as estatísticas deste nível aos totais do jogo. */
+    addTotals() {
+        this.totals.delivered += this.passengers.delivered;
+        this.totals.infractions += this.infractions;
+        this.totals.time += this.elapsed;
+    }
+
+    /** Guarda a pontuação nos recordes e passa ao ecrã de resultados. */
+    finish(win, reason) {
+        const isRecord = Storage.addScore(this.score, this.level.id);
+        this.scene.stop('HUD');
+        this.scene.start('GameOver', {
+            win, reason, isRecord,
+            score: this.score, level: this.level.id, levelName: this.level.name,
+            delivered: this.totals.delivered, infractions: this.totals.infractions,
+            onDemand: this.totals.onDemand, time: this.totals.time
+        });
     }
 
     /** Envia uma mensagem para o HUD (mostrada no fundo do ecrã). */

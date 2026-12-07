@@ -22,6 +22,7 @@ export default class Bus extends Phaser.Physics.Arcade.Sprite {
         this.speed = 0;              // velocidade escalar (negativa = marcha-atrás)
         this.passengers = 0;         // passageiros a bordo        
         this.battery = 100;          // bateria em % (gerida pela GameScene)
+        this.invulnerable = 0;       // segundos sem sofrer colisões graves (depois de perder uma vida)
         this.isBraking = false;
         this.setRotation(angleRad);
         this.play('bus-drive');
@@ -73,6 +74,12 @@ export default class Bus extends Phaser.Physics.Arcade.Sprite {
         // animação: luzes de travão quando trava
         const anim = this.isBraking ? 'bus-brake' : 'bus-drive';
         if (this.anims.currentAnim?.key !== anim) this.play(anim);
+
+        // a piscar enquanto está invulnerável
+        if (this.invulnerable > 0) {
+            this.invulnerable -= dt;
+            this.setAlpha(Math.floor(this.invulnerable * 10) % 2 ? 0.4 : 1);
+        } else this.setAlpha(1);
     }
 
     /**

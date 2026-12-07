@@ -8,6 +8,7 @@
 import Phaser from '../phaser.js';
 import VirtualJoystick from '../ui/VirtualJoystick.js';
 import { GAME_WIDTH, GAME_HEIGHT, COLORS } from '../config.js';
+import Sfx from '../utils/Sfx.js';
 
 const FONT = 'Arial';
 
@@ -16,6 +17,7 @@ export default class HUD extends Phaser.Scene {
 
     create() {
         this.gameScene = this.scene.get('Game');
+        this.sfx = new Sfx(this);
         this.toasts = [];
         this.paused = false;
 
@@ -70,7 +72,7 @@ export default class HUD extends Phaser.Scene {
             this.add.text(16, GAME_HEIGHT - 40, 'Toca e arrasta à esquerda para conduzir', { fontFamily: FONT, fontSize: '13px', color: '#ffffff', stroke: '#000', strokeThickness: 3 }).setOrigin(0, 1).setAlpha(0.8);
             const horn = this.add.circle(GAME_WIDTH - 80, GAME_HEIGHT - 90, 42, 0xffc93c, 0.75).setInteractive();
             this.add.text(horn.x, horn.y, 'BUZINA', { fontFamily: FONT, fontSize: '13px', fontStyle: 'bold', color: '#0e1726' }).setOrigin(0.5);
-            horn.on('pointerdown', () => this.sound.play('horn'));
+            horn.on('pointerdown', () => this.sfx.play('horn', { gap: 500 }));
         }
 
         // ---------- aviso para rodar o dispositivo (o jogo é horizontal)
