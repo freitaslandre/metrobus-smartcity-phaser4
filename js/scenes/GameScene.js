@@ -82,7 +82,10 @@ export default class GameScene extends Phaser.Scene {
 
         // ---------- câmara: segue o autocarro com suavização (lerp 0.12)
         const cam = this.cameras.main;
-        cam.setBounds(0, 0, city.width, city.height);
+        // limites com margens em cima (barra e mensagens do HUD), à direita (minimapa) e em baixo
+        // (barra de embarque): assim, mesmo nas ruas da borda, o autocarro nunca fica tapado pela interface
+        cam.setBounds(0, -220, city.width + 330, city.height + 370);
+        cam.setBackgroundColor('#0e1726');
         cam.startFollow(this.bus, true, 0.12, 0.12);
 
         // ---------- minimapa: segunda câmara, com zoom para a cidade inteira caber em 250 px de largura
@@ -156,6 +159,7 @@ export default class GameScene extends Phaser.Scene {
             this.v2iCooldown = 8;
         }
         this.checkRedLight();
+        this.highlightBusLight();
 
         // paragens: embarque/desembarque e pedidos on-demand
         for (const ev of this.passengers.update(dt, this.bus)) this.handlePassengerEvent(ev);
@@ -375,6 +379,15 @@ export default class GameScene extends Phaser.Scene {
                 else this.scene.restart({ level: this.levelIndex + 1, score: this.score, lives: this.lives, totals: this.totals, seed: this.seed });
             });
         });
+    }
+
+    /** Destaca o semáforo que conta para o autocarro (o do cruzamento à frente, do lado de onde vem). */
+    highlightBusLight() {
+        const f = this.traffic.busFacingLight(this.bus);
+        const light = f ? f.light : null;
+        if (this.litLight && this.litLight !== light) this.litLight.highlight(null);
+        if (light) light.highlight(f.from);
+        this.litLight = light;
     }
 
     /**

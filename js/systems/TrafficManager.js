@@ -140,6 +140,27 @@ export default class TrafficManager {
         return req;
     }
 
+    /**
+     * Semáforo que se aplica ao autocarro: o do cruzamento à frente dele, no braço onde está
+     * (mesmo parado). Devolve { light, from } ou null. "from" é o lado por onde o autocarro chega.
+     */
+    busFacingLight(bus) {
+        const hx = Math.cos(bus.heading), hy = Math.sin(bus.heading);
+        let res = null, best = Infinity;
+        this.scene.physics.overlap(bus, this.sensors, (b, zone) => {
+            const n = zone.light.node;
+            const dx = n.x - bus.x, dy = n.y - bus.y;
+            const facing = zone.axis === 'EW' ? (dx * hx > 0 && Math.abs(hx) > 0.6) : (dy * hy > 0 && Math.abs(hy) > 0.6);
+            const d = Math.abs(dx) + Math.abs(dy);
+            if (facing && d < best) {
+                best = d;
+                const from = zone.axis === 'EW' ? (dx > 0 ? 'W' : 'E') : (dy > 0 ? 'N' : 'S');
+                res = { light: zone.light, from };
+            }
+        });
+        return res;
+    }
+
     /** @returns {{priorityGiven:boolean}} */
     update(dt) {
         // 1) sensores de zona: contar os carros parados na fila de cada braço e os peões a atravessar

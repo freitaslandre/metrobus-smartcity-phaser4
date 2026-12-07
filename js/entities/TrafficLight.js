@@ -34,7 +34,11 @@ export default class TrafficLight {
         // um semáforo por cada sentido que chega ao cruzamento, colocado como na estrada real:
         // à DIREITA de quem chega e ANTES do cruzamento. Para um sentido d (vetor unitário):
         //   posição = centro - d*58 + direita(d)*58, com direita(d) = (-d.y, d.x)
+        // Nas ruas da borda do mapa, a direita da faixa exterior fica fora do mapa: aí o semáforo
+        // passa para o outro lado da rua (à esquerda), para continuar visível.
         const o = 58;
+        const city = scene.city;
+        const inside = (x, y) => x > 0 && y > 0 && x < city.width && y < city.height;
         const approaches = [
             { from: 'W', d: { x: 1, y: 0 }, axis: 'EW' },    // vem de Oeste, segue para Este
             { from: 'E', d: { x: -1, y: 0 }, axis: 'EW' },   // vem de Este, segue para Oeste
@@ -45,12 +49,14 @@ export default class TrafficLight {
             .filter((a) => node.links[a.from])               // só se existir rua desse lado
             .map((a) => {
                 const right = { x: -a.d.y, y: a.d.x };
-                const x = node.x - a.d.x * o + right.x * o;
-                const y = node.y - a.d.y * o + right.y * o;
+                let x = node.x - a.d.x * o + right.x * o;
+                let y = node.y - a.d.y * o + right.y * o;
+                if (!inside(x, y)) { x = node.x - a.d.x * o - right.x * o; y = node.y - a.d.y * o - right.y * o; }
                 // a caixa do semáforo fica alinhada com a rua, com a luz vermelha do lado do cruzamento
                 const angle = Phaser.Math.RadToDeg(Math.atan2(a.d.y, a.d.x)) + 90;
                 const s = scene.add.sprite(x, y, 'tlight', 2).setDepth(7).setAngle(angle);
                 s.axis = a.axis;
+                s.from = a.from;                             // de que lado chega quem obedece a este semáforo
                 return s;
             });
 
@@ -115,6 +121,14 @@ export default class TrafficLight {
         }
         this.refreshSprites();
         return event;
+    }
+
+    /** Destaca (maior e com contorno) o semáforo de quem chega pelo lado "from"; null tira o destaque. */
+    highlight(from) {
+        for (const s of this.sprites) {
+            const on = s.from === from;
+            s.setScale(on ? 1.8 : 1).setDepth(on ? 12 : 7);
+        }
     }
 
     /** Escolhe o frame de cada sprite: 0 vermelho, 1 amarelo, 2 verde. */

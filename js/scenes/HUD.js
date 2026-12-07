@@ -61,7 +61,7 @@ export default class HUD extends Phaser.Scene {
         this.serveBg = this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT - 60, 260, 22, 0x000000, 0.6).setStrokeStyle(2, 0xffc93c).setVisible(false);
         this.serveBar = this.add.rectangle(GAME_WIDTH / 2 - 128, GAME_HEIGHT - 60, 1, 16, 0xffc93c).setOrigin(0, 0.5).setVisible(false);
         this.serveText = this.add.text(GAME_WIDTH / 2, GAME_HEIGHT - 86, 'A embarcar passageiros...', { fontFamily: FONT, fontSize: '15px', fontStyle: 'bold', color: '#ffffff', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5).setVisible(false);
-        this.lowBattery = this.add.text(GAME_WIDTH / 2, 140, 'BATERIA FRACA — procura uma estação SMART GRID!', {
+        this.lowBattery = this.add.text(GAME_WIDTH / 2, GAME_HEIGHT - 120, 'BATERIA FRACA — procura uma estação SMART GRID!', {
             fontFamily: FONT, fontSize: '20px', fontStyle: 'bold', color: '#ff4d5e', stroke: '#000', strokeThickness: 5
         }).setOrigin(0.5).setVisible(false);
         this.speedText = this.add.text(16, GAME_HEIGHT - 14, '', { fontFamily: FONT, fontSize: '15px', fontStyle: 'bold', color: '#ffffff', stroke: '#000', strokeThickness: 4 }).setOrigin(0, 1);
@@ -141,14 +141,14 @@ export default class HUD extends Phaser.Scene {
         this.pauseLayer.setVisible(this.paused);
     }
 
-    /** Mensagem temporária no fundo do ecrã; até 4 empilhadas, a mais recente em baixo. */
+    /** Mensagem temporária no topo, por baixo da barra (longe do autocarro); até 4 empilhadas, a mais recente em cima. */
     showToast(text, color = '#ffffff', duration = 2200) {
         const t = this.add.text(GAME_WIDTH / 2, 0, text, {
             fontFamily: FONT, fontSize: '19px', fontStyle: 'bold', color, backgroundColor: '#0e1726dd', padding: { x: 12, y: 6 }
         }).setOrigin(0.5).setDepth(20);
         this.toasts.unshift(t);
         if (this.toasts.length > 4) this.toasts.pop().destroy();
-        this.toasts.forEach((x, i) => x.setY(GAME_HEIGHT - 130 - i * 38));
+        this.toasts.forEach((x, i) => x.setY(92 + i * 38));
         t.setAlpha(0);
         this.tweens.add({ targets: t, alpha: 1, duration: 150 });
         this.time.delayedCall(duration, () => {
