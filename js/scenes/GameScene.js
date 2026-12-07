@@ -8,7 +8,7 @@ import RoutePlanner from '../world/RoutePlanner.js';
 import BlockageManager from '../systems/BlockageManager.js';
 import Sfx from '../utils/Sfx.js';
 import Storage from '../utils/Storage.js';
-import { GAME_WIDTH, TILE, LEVELS, ROAD_HALF, BUS, SCORE, BATTERY, START_LIVES } from '../config.js';
+import { GAME_WIDTH, TILE, LEVELS, ROAD_HALF, BUS, SCORE, BATTERY, START_LIVES, LANE_OFFSET } from '../config.js';
 
 export default class GameScene extends Phaser.Scene {
     constructor() { super('Game'); }
@@ -253,11 +253,11 @@ export default class GameScene extends Phaser.Scene {
         this.drawRoute();
     }
 
-    /** Linha amarela semitransparente na estrada, com um ponto em cada cruzamento por onde passa. */
+    /** Linha amarela semitransparente na faixa da direita, com um ponto em cada curva. */
     drawRoute() {
         const g = this.routeG;
         g.clear();
-        const pts = this.route.points;
+        const pts = this.planner.toLane(this.route.points, LANE_OFFSET);
         if (pts.length < 2) return;
         g.lineStyle(8, 0xffc93c, 0.45);
         g.beginPath();

@@ -132,4 +132,41 @@ export default class RoutePlanner {
         for (let k = 1; k < points.length; k++) length += d(points[k], points[k - 1]);
         return { points, nodes: chain, length };
     }
+
+    /**
+     * Converte a rota (pontos ao centro da estrada) numa linha na faixa da direita,
+     * desviada "offset" px para a direita do sentido de marcha (para desenhar no ecrã).
+     * Em cada canto, o ponto é o encontro das duas faixas: p + direita(d1)*offset + direita(d2)*offset.
+     */
+    toLane(points, offset) {
+        if (points.length < 2) return points;
+        // o 1.º ponto (autocarro) passa para o eixo da rua, para a linha ficar alinhada com a estrada
+        const p0 = points[0], p1 = points[1];
+        const start = Math.abs(p1.x - p0.x) > Math.abs(p1.y - p0.y) ? { x: p0.x, y: p1.y } : { x: p1.x, y: p0.y };
+        const pts = [start, ...points.slice(1)].filter((p, i, a) => i === 0 || Math.hypot(p.x - a[i - 1].x, p.y - a[i - 1].y) > 1);
+        if (pts.length < 2) return points;
+
+        // direção (unitária) e vetor "direita" de cada segmento
+        const segs = [];
+        for (let i = 1; i < pts.length; i++) {
+            const dx = pts[i].x - pts[i - 1].x, dy = pts[i].y - pts[i - 1].y, L = Math.hypot(dx, dy);
+            segs.push({ x: -dy / L, y: dx / L, dx: dx / L, dy: dy / L });
+        }
+        const out = [];
+        for (let i = 0; i < pts.length; i++) {
+            const p = pts[i];
+            const rIn = segs[i - 1], rOut = segs[i];
+            if (!rIn) out.push({ x: p.x + rOut.x * offset, y: p.y + rOut.y * offset });
+            else if (!rOut) out.push({ x: p.x + rIn.x * offset, y: p.y + rIn.y * offset });
+            else if (rIn.dx * rOut.dx + rIn.dy * rOut.dy < -0.5) {
+                // inversão (só em becos sem saída): passa de uma faixa para a outra
+                out.push({ x: p.x + rIn.x * offset, y: p.y + rIn.y * offset }, { x: p.x + rOut.x * offset, y: p.y + rOut.y * offset });
+            } else if (Math.abs(rIn.dx * rOut.dx + rIn.dy * rOut.dy) > 0.5) {
+                out.push({ x: p.x + rIn.x * offset, y: p.y + rIn.y * offset });            // segue em frente
+            } else {
+                out.push({ x: p.x + (rIn.x + rOut.x) * offset, y: p.y + (rIn.y + rOut.y) * offset });   // curva
+            }
+        }
+        return out;
+    }
 }
