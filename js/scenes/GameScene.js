@@ -248,7 +248,7 @@ export default class GameScene extends Phaser.Scene {
      */
     replan(newLeg) {
         this.routeTimer = 0.35;
-        this.route = this.planner.plan(this.bus.x, this.bus.y, this.passengers.target.edge);
+        this.route = this.planner.plan(this.bus.x, this.bus.y, this.bus.heading, this.passengers.target.edge);
         if (newLeg) this.passengers.setPar(this.route.length);
         this.drawRoute();
     }
