@@ -4,7 +4,7 @@
  */
 import { STORAGE_KEYS } from '../config.js';
 
-const DEFAULT_SETTINGS = { music: true, sfx: true, musicVolume: 0.5, sfxVolume: 0.8, showSensors: false };
+const DEFAULT_SETTINGS = { music: true, sfx: true, musicVolume: 0.5, sfxVolume: 0.8, showSensors: false, startLevel: 0, unlocked: 1 };
 
 export default class Storage {
     static read(key, fallback) {
@@ -28,6 +28,15 @@ export default class Storage {
 
     static saveSettings(settings) {
         Storage.write(STORAGE_KEYS.settings, settings);
+    }
+
+    /** Desbloqueia os níveis até "count" (1 = só o nível 1). Nunca volta a bloquear níveis já abertos. */
+    static unlockLevels(count) {
+        const settings = Storage.getSettings();
+        if (count > settings.unlocked) {
+            settings.unlocked = count;
+            Storage.saveSettings(settings);
+        }
     }
 
     /** Devolve a lista de recordes (ordenada, máx. 5). */

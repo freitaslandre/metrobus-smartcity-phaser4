@@ -30,7 +30,7 @@ export default class InstructionsScene extends Phaser.Scene {
         col(850, 'PONTUAÇÃO', '#ffc93c',
             `+${SCORE.perPassenger} por passageiro entregue\n+${SCORE.quickBonus} extra por passageiro em entregas rápidas\n+${SCORE.onDemandBonus} por pedido on-demand (rosa) a tempo\n` +
             `${SCORE.redLight} passar o sinal vermelho\n${SCORE.carBump} tocar num carro\n\n` +
-            '3 vidas: perdes uma em cada colisão grave.\nFIM DE JOGO: atropelar um peão, bateria a zero ou sem vidas.');
+            '3 vidas: perdes uma em cada colisão grave e a cada 5 sinais vermelhos.\nFIM DE JOGO: atropelar um peão, bateria a zero ou sem vidas.');
 
         this.add.text(50, 420, 'CIDADE INTELIGENTE', { fontFamily: 'Arial Black, Arial', fontSize: '20px', color: '#ff5ce1' });
         this.add.text(50, 452,

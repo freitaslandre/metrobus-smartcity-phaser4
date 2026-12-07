@@ -7,7 +7,8 @@ import Storage from '../utils/Storage.js';
 import Sfx from '../utils/Sfx.js';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config.js';
 
-const startLevel = () => Storage.getSettings().startLevel || 0;
+// nível escolhido no menu (nunca acima dos níveis desbloqueados)
+const startLevel = () => { const s = Storage.getSettings(); return Math.min(s.startLevel || 0, s.unlocked - 1); };
 
 export default class GameOverScene extends Phaser.Scene {
     constructor() { super('GameOver'); }

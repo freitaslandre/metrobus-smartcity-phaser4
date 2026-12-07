@@ -87,7 +87,8 @@ export default class TrafficCar extends Phaser.Physics.Arcade.Sprite {
         if (this.mode === 'approach') {
             const dist = this.distanceToStop();
             const light = this.manager.lightAt(this.to);
-            const state = light ? light.stateFor(this.axis) : 'green';
+            // o lado de chegada é o oposto da direção: na faixa com prioridade o estado é sempre verde
+            const state = light ? light.stateFor(this.axis, dirKey({ x: -this.dir.x, y: -this.dir.y })) : 'green';
             if (dist < 6) {
                 // chegou à linha de paragem: decide se avança
                 if (state === 'green' || (state === 'yellow' && this.speed > 60 && dist > -10)) this.beginTurn();
@@ -183,11 +184,20 @@ export default class TrafficCar extends Phaser.Physics.Arcade.Sprite {
         const B = this.to;
         const back = dirKey({ x: -this.dir.x, y: -this.dir.y });
         const straight = dirKey(this.dir);
-        const options = [];
+        let options = [];
         for (const k of Object.keys(B.links)) {
             if (k === back || B.links[k].edge.blocked) continue;
             // pesos: seguir em frente é mais provável do que virar
             options.push({ k, w: k === straight ? 3 : 1.5 });
+        }
+        // estrada com prioridade: quem vem pela faixa exterior só continua na faixa exterior, e quem
+        // vem das outras ruas não pode entrar nela (iria cortar a frente a quem não pára).
+        // Se a regra deixar o carro sem saída (ruas cortadas), é ignorada para não ficar preso.
+        const light = this.manager.lightAt(B);
+        if (light && light.free.size) {
+            const fromFree = light.free.has(back);
+            const allowed = options.filter((o) => this.isOuterExit(B, o.k) === fromFree);
+            if (allowed.length) options = allowed;
         }
         if (!options.length) {
             if (B.links[back] && !B.links[back].edge.blocked) options.push({ k: back, w: 1 });
@@ -230,6 +240,16 @@ export default class TrafficCar extends Phaser.Physics.Arcade.Sprite {
         this.from = B;
         this.to = B.links[choice].node;
         this.dir = { x: d2.x, y: d2.y };
+    }
+
+    /**
+     * A saída "k" do cruzamento B leva à faixa mais exterior da borda do mapa?
+     * É o caso quando o lado direito dessa faixa (direita(d)*58) já fica fora do mapa.
+     */
+    isOuterExit(B, k) {
+        const d = DIRS[k], r = rightOf(d), city = this.scene.city;
+        const x = B.x + d.x * 58 + r.x * 58, y = B.y + d.y * 58 + r.y * 58;
+        return x <= 0 || y <= 0 || x >= city.width || y >= city.height;
     }
 
     /** Rua onde o carro está (ou para onde vai). */

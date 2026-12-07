@@ -135,7 +135,9 @@ export default class TrafficManager {
             // a aproximar-se = a velocidade aponta para o cruzamento, no eixo da zona
             const approaching = zone.axis === 'EW' ? (dx * vx > 0 && Math.abs(vx) > 0.6) : (dy * vy > 0 && Math.abs(vy) > 0.6);
             const d = Math.abs(dx) + Math.abs(dy);
-            if (approaching && d < best) { best = d; req = { light: zone.light, axis: zone.axis }; }
+            // na faixa com prioridade não há semáforo, por isso não há pedido V2I a fazer
+            const from = zone.axis === 'EW' ? (dx > 0 ? 'W' : 'E') : (dy > 0 ? 'N' : 'S');
+            if (approaching && d < best && !zone.light.free.has(from)) { best = d; req = { light: zone.light, axis: zone.axis }; }
         });
         return req;
     }
@@ -152,9 +154,9 @@ export default class TrafficManager {
             const dx = n.x - bus.x, dy = n.y - bus.y;
             const facing = zone.axis === 'EW' ? (dx * hx > 0 && Math.abs(hx) > 0.6) : (dy * hy > 0 && Math.abs(hy) > 0.6);
             const d = Math.abs(dx) + Math.abs(dy);
-            if (facing && d < best) {
+            const from = zone.axis === 'EW' ? (dx > 0 ? 'W' : 'E') : (dy > 0 ? 'N' : 'S');
+            if (facing && d < best && !zone.light.free.has(from)) {
                 best = d;
-                const from = zone.axis === 'EW' ? (dx > 0 ? 'W' : 'E') : (dy > 0 ? 'N' : 'S');
                 res = { light: zone.light, from };
             }
         });

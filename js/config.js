@@ -49,6 +49,7 @@ export const BATTERY = {
 };
 
 export const START_LIVES = 3;
+export const INFRACTIONS_PER_LIFE = 5;   // a cada 5 sinais vermelhos no mesmo nível perde-se uma vida
 
 /**
  * Parâmetros de cada nível — a aleatoriedade é sempre controlada por estes limites.
@@ -58,6 +59,7 @@ export const LEVELS = [
     {
         id: 1,
         name: 'Cidade Calma',
+        description: 'Para aprender: pouco trânsito, poucos peões e nenhuma obra. A rota é sempre direta.',
         cols: 6, rows: 5,
         cars: 9,
         carSpeed: [85, 110],
@@ -72,6 +74,7 @@ export const LEVELS = [
     {
         id: 2,
         name: 'Muita Gente',
+        description: 'Mais carros e peões, alguns a atravessar fora da passadeira. Aparecem obras e pedidos on-demand.',
         cols: 7, rows: 6,
         cars: 16,
         carSpeed: [95, 130],
@@ -86,6 +89,7 @@ export const LEVELS = [
     {
         id: 3,
         name: 'Hora de Ponta',
+        description: 'Trânsito intenso, peões distraídos e obras frequentes. A bateria gasta-se mais depressa.',
         cols: 7, rows: 6,
         cars: 24,
         carSpeed: [100, 140],

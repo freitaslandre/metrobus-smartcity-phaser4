@@ -11,6 +11,9 @@
  *  - se chega por um eixo vermelho, o semáforo encurta o verde do outro eixo
  *    (exceto se houver peões a atravessar a rua do autocarro);
  *  - se chega por um eixo verde, o verde é prolongado até ele passar.
+ *
+ * Estrada com prioridade: na faixa mais exterior do anel da borda do mapa não há semáforo.
+ * Quem circula nessa faixa tem sempre prioridade (sinal amarelo em losango) e nunca pára.
  */
 import Phaser from '../phaser.js';
 const YELLOW_TIME = 1.8;     // segundos de amarelo
@@ -34,8 +37,9 @@ export default class TrafficLight {
         // um semáforo por cada sentido que chega ao cruzamento, colocado como na estrada real:
         // à DIREITA de quem chega e ANTES do cruzamento. Para um sentido d (vetor unitário):
         //   posição = centro - d*58 + direita(d)*58, com direita(d) = (-d.y, d.x)
-        // Nas ruas da borda do mapa, a direita da faixa exterior fica fora do mapa: aí o semáforo
-        // passa para o outro lado da rua (à esquerda), para continuar visível.
+        // Se essa posição fica fora do mapa, quem chega vem pela faixa mais exterior da borda:
+        // essa faixa tem prioridade, por isso em vez de semáforo é posto o sinal de estrada com
+        // prioridade, do outro lado da rua (à esquerda) e um pouco antes, para ficar visível.
         const o = 58;
         const city = scene.city;
         const inside = (x, y) => x > 0 && y > 0 && x < city.width && y < city.height;
@@ -45,20 +49,27 @@ export default class TrafficLight {
             { from: 'N', d: { x: 0, y: 1 }, axis: 'NS' },    // vem de Norte, segue para Sul
             { from: 'S', d: { x: 0, y: -1 }, axis: 'NS' }    // vem de Sul, segue para Norte
         ];
-        this.sprites = approaches
-            .filter((a) => node.links[a.from])               // só se existir rua desse lado
-            .map((a) => {
-                const right = { x: -a.d.y, y: a.d.x };
-                let x = node.x - a.d.x * o + right.x * o;
-                let y = node.y - a.d.y * o + right.y * o;
-                if (!inside(x, y)) { x = node.x - a.d.x * o - right.x * o; y = node.y - a.d.y * o - right.y * o; }
-                // a caixa do semáforo fica alinhada com a rua, com a luz vermelha do lado do cruzamento
-                const angle = Phaser.Math.RadToDeg(Math.atan2(a.d.y, a.d.x)) + 90;
-                const s = scene.add.sprite(x, y, 'tlight', 2).setDepth(7).setAngle(angle);
-                s.axis = a.axis;
-                s.from = a.from;                             // de que lado chega quem obedece a este semáforo
-                return s;
-            });
+        this.free = new Set();                               // lados de onde se chega com prioridade (sem semáforo)
+        this.sprites = [];
+        for (const a of approaches) {
+            if (!node.links[a.from]) continue;               // só se existir rua desse lado
+            const right = { x: -a.d.y, y: a.d.x };
+            const x = node.x - a.d.x * o + right.x * o;
+            const y = node.y - a.d.y * o + right.y * o;
+            if (!inside(x, y)) {
+                this.free.add(a.from);
+                // o canto esquerdo é onde está o semáforo da rua lateral, por isso o sinal recua mais 50 px
+                const back = o + 50;
+                this.drawPrioritySign(scene, node.x - a.d.x * back - right.x * o, node.y - a.d.y * back - right.y * o);
+                continue;
+            }
+            // a caixa do semáforo fica alinhada com a rua, com a luz vermelha do lado do cruzamento
+            const angle = Phaser.Math.RadToDeg(Math.atan2(a.d.y, a.d.x)) + 90;
+            const s = scene.add.sprite(x, y, 'tlight', 2).setDepth(7).setAngle(angle);
+            s.axis = a.axis;
+            s.from = a.from;                                 // de que lado chega quem obedece a este semáforo
+            this.sprites.push(s);
+        }
 
         // ícone que aparece quando o semáforo dá prioridade ao autocarro
         this.v2iIcon = scene.add.text(node.x, node.y - 6, 'V2I', {
@@ -67,8 +78,20 @@ export default class TrafficLight {
         this.refreshSprites();
     }
 
-    /** Estado da luz para um eixo: 'green' | 'yellow' | 'red'. */
-    stateFor(axis) {
+    /** Sinal de estrada com prioridade: losango amarelo com contorno branco (estático, desenhado por código). */
+    drawPrioritySign(scene, x, y) {
+        const g = scene.add.graphics().setDepth(7);
+        g.fillStyle(0xffffff, 1).fillPoints([{ x, y: y - 13 }, { x: x + 13, y }, { x, y: y + 13 }, { x: x - 13, y }], true);
+        g.fillStyle(0xffc93c, 1).fillPoints([{ x, y: y - 9 }, { x: x + 9, y }, { x, y: y + 9 }, { x: x - 9, y }], true);
+        g.lineStyle(1.5, 0x0e1726, 1).strokePoints([{ x, y: y - 13 }, { x: x + 13, y }, { x, y: y + 13 }, { x: x - 13, y }], true);
+    }
+
+    /**
+     * Estado da luz para um eixo: 'green' | 'yellow' | 'red'.
+     * Se for indicado o lado de chegada ("from") e esse lado tiver prioridade, é sempre 'green'.
+     */
+    stateFor(axis, from) {
+        if (from && this.free.has(from)) return 'green';
         if (this.phase === 'allred') return 'red';
         if (axis !== this.greenAxis) return 'red';
         return this.phase;

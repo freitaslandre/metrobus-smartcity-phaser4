@@ -8,7 +8,7 @@ import RoutePlanner from '../world/RoutePlanner.js';
 import BlockageManager from '../systems/BlockageManager.js';
 import Sfx from '../utils/Sfx.js';
 import Storage from '../utils/Storage.js';
-import { GAME_WIDTH, TILE, LEVELS, ROAD_HALF, BUS, SCORE, BATTERY, START_LIVES, LANE_OFFSET } from '../config.js';
+import { GAME_WIDTH, TILE, LEVELS, ROAD_HALF, BUS, SCORE, BATTERY, START_LIVES, LANE_OFFSET, INFRACTIONS_PER_LIFE } from '../config.js';
 
 export default class GameScene extends Phaser.Scene {
     constructor() { super('Game'); }
@@ -370,6 +370,8 @@ export default class GameScene extends Phaser.Scene {
         this.sfx.play('levelup');
         this.addTotals();
         this.updateHud();
+        // desbloqueia o nível seguinte na janela de escolha de nível do menu (fica guardado)
+        Storage.unlockLevels(this.levelIndex + 2);
         const last = this.levelIndex >= LEVELS.length - 1;
         this.events.emit('level-complete', { level: this.level, bonus, last });
         this.time.delayedCall(3200, () => {
@@ -403,11 +405,22 @@ export default class GameScene extends Phaser.Scene {
             const light = this.traffic.lightAt(node);
             const dx = this.prevBus.x - node.x, dy = this.prevBus.y - node.y;
             const axis = Math.abs(dx) > Math.abs(dy) ? 'EW' : 'NS';
-            if (light && light.stateFor(axis) === 'red' && Math.abs(bus.speed) > 15) {
+            // lado por onde entrou (na faixa com prioridade o sinal está sempre verde)
+            const from = axis === 'EW' ? (dx < 0 ? 'W' : 'E') : (dy < 0 ? 'N' : 'S');
+            if (light && light.stateFor(axis, from) === 'red' && Math.abs(bus.speed) > 15) {
                 this.infractions++;
                 this.addScore(SCORE.redLight, bus.x, bus.y);
                 this.sfx.play('whistle');
-                this.toast('Passaste o sinal vermelho!', '#ff4d5e');
+                // a cada 5 infrações no mesmo nível, perde uma vida
+                if (this.infractions % INFRACTIONS_PER_LIFE === 0) {
+                    this.lives--;
+                    this.cameras.main.shake(250, 0.008);
+                    this.toast(`${INFRACTIONS_PER_LIFE} infrações: perdeste uma vida!`, '#ff4d5e');
+                    if (this.lives <= 0) this.gameOver('Demasiadas infrações ao código da estrada.');
+                } else {
+                    const left = INFRACTIONS_PER_LIFE - (this.infractions % INFRACTIONS_PER_LIFE);
+                    this.toast(`Passaste o sinal vermelho! (mais ${left} e perdes uma vida)`, '#ff4d5e');
+                }
             }
         } else if (!inside && this.inIntersection === node.id) {
             this.inIntersection = null;             // saiu do cruzamento
