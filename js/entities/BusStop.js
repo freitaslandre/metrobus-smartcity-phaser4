@@ -86,6 +86,32 @@ export default class BusStop {
         }
     }
 
+    /**
+     * Animação de desembarque (usada no terminal): os passageiros saem do autocarro, caminham
+     * até ao abrigo no passeio e desaparecem. São no máximo 8 figuras, para não encher o ecrã.
+     */
+    alightAnimation(bus, count) {
+        const rng = this.scene.rng;
+        const horizontal = this.edge.axis === 'EW';
+        for (let k = 0; k < Math.min(count, 8); k++) {
+            const v = rng.between(0, PED_COLORS - 1);
+            const s = this.scene.add.sprite(bus.x, bus.y, 'ped', v * 4).setDepth(4).setScale(1.25).setAlpha(0);
+            // cada passageiro vai para um ponto diferente ao longo do abrigo
+            const off = (k - 3.5) * 12;
+            const tx = this.side.x + (horizontal ? off : 0), ty = this.side.y + (horizontal ? 0 : off);
+            s.setRotation(Math.atan2(ty - bus.y, tx - bus.x));   // vira-se para onde vai
+            s.play(`ped-walk-${v}`);
+            this.scene.tweens.chain({
+                targets: s,
+                tweens: [
+                    { alpha: 1, duration: 120, delay: k * 140 },              // sai da porta, um de cada vez
+                    { x: tx, y: ty, duration: 650 },                          // caminha até ao passeio
+                    { alpha: 0, duration: 300, onComplete: () => s.destroy() }
+                ]
+            });
+        }
+    }
+
     /** Animação de embarque: os passageiros caminham para o autocarro e desaparecem. */
     boardAnimation(bus, count) {
         for (let k = 0; k < count && this.waitingSprites.length; k++) {

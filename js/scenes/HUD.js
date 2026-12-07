@@ -53,7 +53,9 @@ export default class HUD extends Phaser.Scene {
 
         // ---------- destino, pedidos on-demand e seta na margem do ecrã
         this.targetText = this.add.text(16, 74, '', { fontFamily: FONT, fontSize: '18px', fontStyle: 'bold', color: '#ffc93c', stroke: '#0e1726', strokeThickness: 5 });
-        this.onDemandText = this.add.text(16, 102, '', { fontFamily: FONT, fontSize: '16px', fontStyle: 'bold', color: '#ff5ce1', stroke: '#0e1726', strokeThickness: 4, lineSpacing: 4 });
+        // contagem decrescente do bónus de entrega rápida (feedback do tempo de referência do trajeto)
+        this.quickText = this.add.text(16, 100, '', { fontFamily: FONT, fontSize: '16px', fontStyle: 'bold', color: '#39e58c', stroke: '#0e1726', strokeThickness: 4 });
+        this.onDemandText = this.add.text(16, 126, '', { fontFamily: FONT, fontSize: '16px', fontStyle: 'bold', color: '#ff5ce1', stroke: '#0e1726', strokeThickness: 4, lineSpacing: 4 });
         this.arrow = this.add.image(0, 0, 'arrow').setVisible(false).setDepth(5);
         this.arrowDist = this.add.text(0, 0, '', { fontFamily: FONT, fontSize: '13px', fontStyle: 'bold', color: '#ffffff', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5).setDepth(5);
 
@@ -174,6 +176,25 @@ export default class HUD extends Phaser.Scene {
         this.tweens.add({ targets: box, scale: 1, duration: 400, ease: 'Back.easeOut' });
     }
 
+    /**
+     * Bónus de entrega rápida: verde com tempo de sobra, amarelo a piscar nos últimos 5 s,
+     * cinzento quando o tempo acabou. Sem passageiros a bordo não há bónus, por isso fica escondido.
+     */
+    updateQuickText(h) {
+        const t = this.quickText;
+        if (!h.hasPassengers) { t.setVisible(false); return; }
+        t.setVisible(true);
+        if (h.quickLeft > 0) {
+            const last = h.quickLeft <= 5;
+            t.setText(`⏱ Entrega rápida: ${Math.ceil(h.quickLeft)} s  (+5 por passageiro)`);
+            t.setColor(last ? '#ffc93c' : '#39e58c');
+            t.setAlpha(last && Math.floor(this.time.now / 250) % 2 ? 0.45 : 1);
+        } else {
+            t.setText('⏱ Bónus de rapidez perdido nesta entrega');
+            t.setColor('#9fb3c8').setAlpha(1);
+        }
+    }
+
     update() {
         const h = this.gameScene.hud;
         if (!h || h.score === undefined) return;
@@ -192,11 +213,13 @@ export default class HUD extends Phaser.Scene {
         this.stopText.setText(`Paragem ${Math.min(h.stopIndex + 1, h.stopsTotal)}/${h.stopsTotal}${h.stopIndex >= h.stopsTotal ? ' ✓' : ''}`);
         this.infText.setText(String(h.infractions));
         this.targetText.setText(h.targetLabel);
+        this.updateQuickText(h);
         this.onDemandText.setText(h.onDemand.map((o) => `★ Pedido on-demand ${o.label}: ${Math.ceil(o.time)}s`).join('\n'));
         this.speedText.setText(`${Math.round(h.speed / 4)} km/h`);
 
         const serving = h.serveProgress > 0;
         this.serveBg.setVisible(serving); this.serveBar.setVisible(serving); this.serveText.setVisible(serving);
+        if (serving) this.serveText.setText(h.atDepot ? 'A desembarcar passageiros...' : 'A embarcar passageiros...');
         this.serveBar.width = Math.max(1, 256 * h.serveProgress);
 
         this.updateArrow(h);

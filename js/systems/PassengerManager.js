@@ -148,6 +148,7 @@ export default class PassengerManager {
         if (isDepot) alight = bus.passengers;
         else if (bus.passengers > 0) alight = rng.between(Math.ceil(bus.passengers * 0.3), Math.ceil(bus.passengers * 0.7));
         else alight = 0;
+        if (isDepot) stop.alightAnimation(bus, alight);   // no terminal toda a gente sai do autocarro
         bus.passengers -= alight;
         this.delivered += alight;
 

@@ -207,7 +207,10 @@ export default class GameScene extends Phaser.Scene {
             stopsTotal: p.route.length,
             infractions: this.infractions,
             onDemand: p.activeOnDemand.map((s) => ({ label: s.label, time: s.onDemand })),
+            quickLeft: p.parTime - p.legTime,          // segundos que faltam para perder o bónus de rapidez
+            hasPassengers: this.bus.passengers > 0,    // o bónus é por passageiro: sem ninguém não há bónus
             serveProgress: p.serveProgress,
+            atDepot: target === p.depot,               // no terminal os passageiros só desembarcam
             target: target.edge.mid,
             speed: Math.abs(this.bus.speed)
         });
@@ -323,7 +326,8 @@ export default class GameScene extends Phaser.Scene {
                 const who = ev.isDepot ? 'Central' : ev.stop.label;
                 let msg = `${who}: ${ev.alight} saíram`;
                 if (!ev.isDepot) msg += `, ${ev.board} entraram`;
-                if (ev.quick && ev.alight > 0) msg += ' — entrega rápida!';
+                if (ev.quick && ev.alight > 0) msg += ` — entrega rápida! (+${ev.alight * SCORE.quickBonus})`;
+                else if (ev.alight > 0) msg += ' — fora do tempo do bónus';
                 this.toast(msg, ev.quick && ev.alight > 0 ? '#ffc93c' : '#ffffff');
                 this.sfx.play(ev.quick && ev.alight > 0 ? 'bonus' : 'ding');
                 // novo destino: nova rota e novo tempo de referência
