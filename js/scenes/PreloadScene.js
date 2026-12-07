@@ -15,6 +15,8 @@ export default class PreloadScene extends Phaser.Scene {
         this.load.image('shelter', 'assets/images/shelter.png');
         this.load.image('arrow', 'assets/images/arrow.png');
         this.load.image('icon-bolt', 'assets/images/icon-bolt.png');
+        this.load.image('icon-heart', 'assets/images/icon-heart.png');
+        this.load.image('icon-person', 'assets/images/icon-person.png');
         this.load.image('spark', 'assets/images/spark.png');      // partícula
         this.load.image('smoke', 'assets/images/smoke.png');      // partícula (fumo dos acidentes)
         this.load.image('cone', 'assets/images/cone.png');

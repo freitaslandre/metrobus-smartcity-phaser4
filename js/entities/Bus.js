@@ -30,10 +30,19 @@ export default class Bus extends Phaser.Physics.Arcade.Sprite {
     /**
      * Atualiza a condução a cada frame.
      * @param {number} dt  tempo do frame em segundos
-     * @param {{throttle:number, steer:number}} input  throttle: 1 acelera, -1 trava/recua; steer: -1 esquerda, 1 direita
+     * @param {{throttle:number, steer:number, targetAngle:(number|null)}} input
+     *        throttle: 1 acelera, -1 trava/recua; steer: -1 esquerda, 1 direita;
+     *        targetAngle: direção pedida pelo joystick (ou null com teclado)
      */
     drive(dt, input) {
-        const { throttle, steer } = input;
+        let { throttle, steer } = input;
+
+        // joystick: a direção pedida é convertida em viragem (o volante vira para esse lado)
+        if (input.targetAngle !== null && input.targetAngle !== undefined) {
+            const diff = Phaser.Math.Angle.Wrap(input.targetAngle - this.heading);
+            steer = Phaser.Math.Clamp(diff * 2, -1, 1);
+            if (Math.abs(diff) > 2.6 && this.speed < 40) throttle = -Math.abs(throttle);   // puxar para trás = marcha-atrás
+        }
         // bateria fraca: velocidade máxima reduzida; sem bateria não anda
         let maxSpeed = BUS.maxSpeed;
         if (this.battery <= 0) maxSpeed = 0;

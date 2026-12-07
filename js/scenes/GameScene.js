@@ -6,7 +6,7 @@ import PassengerManager from '../systems/PassengerManager.js';
 import ChargingStation from '../entities/ChargingStation.js';
 import RoutePlanner from '../world/RoutePlanner.js';
 import BlockageManager from '../systems/BlockageManager.js';
-import { GAME_WIDTH, GAME_HEIGHT, TILE, LEVELS, ROAD_HALF, BUS, SCORE, BATTERY } from '../config.js';
+import { GAME_WIDTH, TILE, LEVELS, ROAD_HALF, BUS, SCORE, BATTERY, START_LIVES } from '../config.js';
 
 export default class GameScene extends Phaser.Scene {
     constructor() { super('Game'); }
@@ -16,6 +16,7 @@ export default class GameScene extends Phaser.Scene {
         // semente: com a mesma semente, a cidade gerada é sempre igual (aleatoriedade controlada)
         this.seed = data.seed ?? String(Date.now() % 1000000);
         this.score = data.score ?? 0;          // a pontuação passa de um nível para o seguinte
+        this.lives = data.lives ?? START_LIVES;
     }
 
     create() {
@@ -61,6 +62,7 @@ export default class GameScene extends Phaser.Scene {
 
         // ---------- colisão do autocarro com os carros
         this.hitCooldown = 0;
+        this.v2iCooldown = 0;
         this.physics.add.collider(this.bus, this.traffic.cars, (bus, car) => this.onCarHit(car));
 
         // ---------- atropelar um peão: só conta se o peão estiver na estrada e o autocarro em andamento
@@ -83,8 +85,6 @@ export default class GameScene extends Phaser.Scene {
         this.minimap = this.cameras.add(this.minimapRect.x, this.minimapRect.y, mmW, mmH)
             .setZoom(mmW / city.width).setName('minimap').setBackgroundColor('#0e1726');
         this.minimap.centerOn(city.width / 2, city.height / 2);
-        this.miniFrame = this.add.rectangle(this.minimapRect.x - 3, this.minimapRect.y - 3, mmW + 6, mmH + 6)
-            .setOrigin(0).setStrokeStyle(3, 0x1fb6ff).setScrollFactor(0).setDepth(60);
 
         // ---------- GPS: rota mais curta até ao destino (Dijkstra), desenhada no mundo e no minimapa
         this.planner = new RoutePlanner(city);
@@ -104,25 +104,18 @@ export default class GameScene extends Phaser.Scene {
         // TAB: mostra/esconde os sensores (ligações V2V e zonas V2I)
         this.keys.sensors.on('down', () => { this.traffic.showSensors = !this.traffic.showSensors; });
 
-        // ---------- texto provisório (será substituído pelo HUD)
-        this.infoText = this.add.text(16, 16, '', {
-            fontFamily: 'Arial', fontSize: '18px', fontStyle: 'bold', color: '#ffffff', backgroundColor: '#0e1726cc', padding: { x: 8, y: 6 }
-        }).setScrollFactor(0).setDepth(50);
-        this.messageText = this.add.text(GAME_WIDTH / 2, GAME_HEIGHT - 80, '', {
-            fontFamily: 'Arial', fontSize: '22px', fontStyle: 'bold', color: '#ffffff', backgroundColor: '#0e1726dd', padding: { x: 12, y: 6 }
-        }).setOrigin(0.5).setScrollFactor(0).setDepth(50).setVisible(false);
-
-        // ---------- seta à volta do autocarro a apontar para o destino atual
-        this.arrow = this.add.image(0, 0, 'arrow').setDepth(8).setScale(0.8).setAlpha(0.9);
-
         // o minimapa não desenha a interface nem os efeitos (só a cidade e os marcadores)
-        this.minimap.ignore([this.infoText, this.messageText, this.miniFrame, this.arrow, this.routeG, this.chargeFx, this.traffic.debug]);
+        this.minimap.ignore([this.routeG, this.chargeFx, this.traffic.debug]);
         for (const blk of this.blockages.blocks) this.minimap.ignore(blk.parts);
         this.replan(true);
-        this.showMessage(`Nível ${this.level.id}: ${this.level.name} — segue a linha P1, P2... e volta à CENTRAL`, '#39e58c');
+        // ---------- HUD (cena paralela por cima desta) e mensagens iniciais
+        this.hud = {};
+        this.updateHud();
+        this.scene.launch('HUD');
+        this.scene.bringToTop('HUD');
+        this.time.delayedCall(300, () => this.toast(`Nível ${this.level.id}: ${this.level.name}`, '#39e58c', 3000));
+        this.time.delayedCall(1800, () => this.toast(`Segue a linha: ${this.passengers.route.length} paragens e regresso à CENTRAL`, '#ffffff', 3500));
 
-        this.input.keyboard.on('keydown-R', () => this.scene.restart({ level: this.levelIndex }));   // nova cidade
-        this.input.keyboard.once('keydown-ESC', () => this.scene.start('Menu'));
         // F: alterna ecrã inteiro
         this.input.keyboard.on('keydown-F', () => this.scale.toggleFullscreen());
     }
@@ -139,9 +132,12 @@ export default class GameScene extends Phaser.Scene {
 
         // semáforos (com eventual pedido V2I do autocarro)
         const t = this.traffic.update(dt);
-        if (t.priorityGiven) {
+        if (this.v2iCooldown > 0) this.v2iCooldown -= dt;
+        if (t.priorityGiven && this.v2iCooldown <= 0) {
+            // som e mensagem no máximo a cada 8 s (o ícone V2I no cruzamento aparece sempre)
             this.sound.play('v2i');
-            this.showMessage('V2I: semáforo deu prioridade ao autocarro', '#39e58c');
+            this.toast('V2I: semáforo deu prioridade ao autocarro', '#39e58c');
+            this.v2iCooldown = 8;
         }
         this.checkRedLight();
 
@@ -152,13 +148,13 @@ export default class GameScene extends Phaser.Scene {
         // obras e acidentes: quando uma rua é cortada ou reaberta, a rota é recalculada logo
         const b = this.blockages.update(dt, this.bus);
         if (b.added) {
-            this.showMessage(`${b.added.type === 'obras' ? 'Obras' : 'Acidente'} na via! Rota recalculada`, '#ff4d5e');
+            this.toast(`${b.added.type === 'obras' ? 'Obras' : 'Acidente'} na via! Rota recalculada`, '#ff4d5e');
             this.sound.play('request');
             this.cameras.main.flash(150, 255, 80, 80);
             this.minimap.ignore(b.added.parts);
             this.replan(false);
         } else if (b.removed) {
-            this.showMessage('Via reaberta — rota atualizada', '#1fb6ff');
+            this.toast('Via reaberta — rota atualizada', '#1fb6ff');
             this.replan(false);
         }
 
@@ -168,20 +164,34 @@ export default class GameScene extends Phaser.Scene {
         this.miniTimer -= dt;
         if (this.miniTimer <= 0) { this.drawMinimap(); this.miniTimer = 0.1; }
 
-        this.updateArrow();
         this.prevBus.x = this.bus.x;
         this.prevBus.y = this.bus.y;
-
-        const p = this.passengers;
-        const target = p.target === p.depot ? 'CENTRAL' : p.target.label;
-        const pedidos = p.activeOnDemand.map((s) => `  ·  ★ ${s.label}: ${Math.ceil(s.onDemand)}s`).join('');
-        const serving = p.serveProgress > 0 ? `  ·  a embarcar ${Math.round(p.serveProgress * 100)}%` : '';
-        const battery = `Bateria: ${Math.ceil(this.bus.battery)}%${this.charging ? ' ⚡' : ''}`;
-        this.infoText.setText(`Pontos: ${this.score}   ·   ${battery}   ·   Passageiros: ${this.bus.passengers}/${BUS.capacity}   ·   Destino: ${target}` +
-            `   ·   Infrações: ${this.infractions}${pedidos}${serving}`);
-        this.infoText.setColor(this.bus.battery < 20 && !this.charging ? '#ff4d5e' : '#ffffff');
+        this.updateHud();
     }
 
+    /** Atualiza o objeto "hud", que a cena HUD lê a cada frame. */
+    updateHud() {
+        const p = this.passengers;
+        const target = p.target;
+        Object.assign(this.hud, {
+            score: this.score,
+            lives: this.lives,
+            battery: this.bus.battery,
+            charging: this.charging,
+            passengers: this.bus.passengers,
+            capacity: BUS.capacity,
+            levelId: this.level.id,
+            levelName: this.level.name,
+            targetLabel: target === p.depot ? 'Regressar à CENTRAL' : `Próxima paragem: ${target.label}`,
+            stopIndex: Math.min(p.index, p.route.length),
+            stopsTotal: p.route.length,
+            infractions: this.infractions,
+            onDemand: p.activeOnDemand.map((s) => ({ label: s.label, time: s.onDemand })),
+            serveProgress: p.serveProgress,
+            target: target.edge.mid,
+            speed: Math.abs(this.bus.speed)
+        });
+    }
 
     /**
      * Gestão energética (CONCEITO 1 — Smart Grid).
@@ -211,15 +221,9 @@ export default class GameScene extends Phaser.Scene {
         // aviso uma vez quando passa abaixo dos 20%
         if (before >= 20 && bus.battery < 20) {
             this.sound.play('request');
-            this.showMessage('Bateria fraca! Procura uma estação SMART GRID', '#ff4d5e');
+            this.toast('Bateria fraca! Procura uma estação SMART GRID', '#ff4d5e');
         }
         if (bus.battery <= 0) this.gameOver('A bateria esgotou-se!');
-    }
-
-    /** Distância em linha reta do autocarro ao destino atual. */
-    distanceToTarget() {
-        const t = this.passengers.target.edge.mid;
-        return Math.hypot(t.x - this.bus.x, t.y - this.bus.y);
     }
 
     /**
@@ -290,14 +294,6 @@ export default class GameScene extends Phaser.Scene {
         g.lineBetween(bus.x, bus.y, bus.x + Math.cos(bus.heading) * 170, bus.y + Math.sin(bus.heading) * 170);
     }
 
-    /** A seta fica a 60 px do autocarro, rodada na direção do destino (some quando está perto). */
-    updateArrow() {
-        const t = this.passengers.target.edge.mid;
-        const ang = Math.atan2(t.y - this.bus.y, t.x - this.bus.x);
-        this.arrow.setPosition(this.bus.x + Math.cos(ang) * 60, this.bus.y + Math.sin(ang) * 60).setRotation(ang);
-        this.arrow.setVisible(this.distanceToTarget() > 120);
-    }
-
     /** Trata os eventos devolvidos pelo PassengerManager. */
     handlePassengerEvent(ev) {
         const bus = this.bus;
@@ -308,23 +304,23 @@ export default class GameScene extends Phaser.Scene {
                 let msg = `${who}: ${ev.alight} saíram`;
                 if (!ev.isDepot) msg += `, ${ev.board} entraram`;
                 if (ev.quick && ev.alight > 0) msg += ' — entrega rápida!';
-                this.showMessage(msg, ev.quick && ev.alight > 0 ? '#ffc93c' : '#ffffff');
+                this.toast(msg, ev.quick && ev.alight > 0 ? '#ffc93c' : '#ffffff');
                 this.sound.play(ev.quick && ev.alight > 0 ? 'bonus' : 'ding');
                 // novo destino: nova rota e novo tempo de referência
                 this.replan(true);
                 break;
             }
             case 'ondemand-new':
-                this.showMessage(`Pedido on-demand em ${ev.stop.label}! (${this.level.onDemandTime}s)`, '#ff5ce1');
+                this.toast(`Pedido on-demand em ${ev.stop.label}! (${this.level.onDemandTime}s)`, '#ff5ce1');
                 this.sound.play('request');
                 break;
             case 'ondemand-done':
                 this.addScore(ev.points, bus.x, bus.y);
-                this.showMessage(`Pedido on-demand cumprido: +${ev.points}`, '#ff5ce1');
+                this.toast(`Pedido on-demand cumprido: +${ev.points}`, '#ff5ce1');
                 this.sound.play('bonus');
                 break;
             case 'ondemand-expired':
-                this.showMessage(`O pedido em ${ev.stop.label} expirou`, '#9fb3c8');
+                this.toast(`O pedido em ${ev.stop.label} expirou`, '#9fb3c8');
                 break;
             case 'level-complete':
                 this.levelComplete();
@@ -351,9 +347,10 @@ export default class GameScene extends Phaser.Scene {
         const bonus = SCORE.levelBonus + Math.round(this.bus.battery);   // bónus de nível + bateria que sobrou
         this.addScore(bonus, this.bus.x, this.bus.y);
         this.sound.play('levelup');
-        this.showMessage(`NÍVEL ${this.level.id} CONCLUÍDO! +${bonus} (nível + bateria)`, '#39e58c');
+        this.updateHud();
+        this.events.emit('level-complete', { level: this.level, bonus, last: this.levelIndex >= LEVELS.length - 1 });
         const next = (this.levelIndex + 1) % LEVELS.length;
-        this.time.delayedCall(3000, () => this.scene.restart({ level: next, score: this.score, seed: this.seed }));
+        this.time.delayedCall(3200, () => this.scene.restart({ level: next, score: this.score, lives: this.lives, seed: this.seed }));
     }
 
     /**
@@ -373,7 +370,7 @@ export default class GameScene extends Phaser.Scene {
                 this.infractions++;
                 this.addScore(SCORE.redLight, bus.x, bus.y);
                 this.sound.play('whistle');
-                this.showMessage('Passaste o sinal vermelho!', '#ff4d5e');
+                this.toast('Passaste o sinal vermelho!', '#ff4d5e');
             }
         } else if (!inside && this.inIntersection === node.id) {
             this.inIntersection = null;             // saiu do cruzamento
@@ -395,12 +392,12 @@ export default class GameScene extends Phaser.Scene {
             this.addScore(SCORE.seriousCrash, bus.x, bus.y);
             this.sound.play('crash');
             this.cameras.main.shake(350, 0.012);
-            this.showMessage('Colisão grave!', '#ff4d5e');
+            this.toast('Colisão grave!', '#ff4d5e');
         } else {
             this.addScore(SCORE.carBump, bus.x, bus.y);
             this.sound.play('bump');
             this.cameras.main.shake(120, 0.004);
-            this.showMessage('Tocaste num carro!', '#ffc93c');
+            this.toast('Tocaste num carro!', '#ffc93c');
         }
     }
 
@@ -421,22 +418,27 @@ export default class GameScene extends Phaser.Scene {
         this.chargeFx.emitting = false;
         this.physics.pause();
         this.sound.play('gameover');
-        this.showMessage('FIM DE JOGO — ' + reason, '#ff4d5e');
+        this.events.emit('game-over', reason);
         this.time.delayedCall(2500, () => this.scene.restart({ level: this.levelIndex }));
     }
 
-    /** Mostra uma mensagem no fundo do ecrã durante 2 segundos. */
-    showMessage(text, color) {
-        this.messageText.setText(text).setColor(color).setVisible(true);
-        if (this.messageTimer) this.messageTimer.remove();
-        this.messageTimer = this.time.delayedCall(2000, () => this.messageText.setVisible(false));
+    /** Envia uma mensagem para o HUD (mostrada no fundo do ecrã). */
+    toast(text, color = '#ffffff', duration = 2200) {
+        this.events.emit('toast', text, color, duration);
     }
 
-    /** Converte as teclas num "input" para o autocarro (throttle e steer entre -1 e 1). */
+    /** Junta teclado e joystick virtual (que está na cena HUD) num único "input" para o autocarro. */
     readInput() {
         const k = this.keys;
-        const throttle = (k.up.isDown || k.w.isDown ? 1 : 0) - (k.down.isDown || k.s.isDown ? 1 : 0);
-        const steer = (k.right.isDown || k.d.isDown ? 1 : 0) - (k.left.isDown || k.a.isDown ? 1 : 0);
-        return { throttle, steer };
+        let throttle = (k.up.isDown || k.w.isDown ? 1 : 0) - (k.down.isDown || k.s.isDown ? 1 : 0);
+        let steer = (k.right.isDown || k.d.isDown ? 1 : 0) - (k.left.isDown || k.a.isDown ? 1 : 0);
+        let targetAngle = null;
+        const joy = this.scene.get('HUD').joystick;
+        if (joy && joy.active) {
+            targetAngle = joy.angle;
+            throttle = joy.force;
+            steer = 0;
+        }
+        return { throttle, steer, targetAngle };
     }
 }
