@@ -39,8 +39,9 @@ export default class TrafficManager {
             for (const d of Object.keys(n.links)) {
                 const dir = DIRS[d];
                 const horizontal = dir.axis === 'EW';
-                // zona de aproximação: de 48 px (borda do cruzamento) a 300 px, com a largura da estrada
-                const zone = scene.add.zone(n.x + dir.x * 174, n.y + dir.y * 174, horizontal ? 252 : 96, horizontal ? 96 : 252);
+                // zona de aproximação: de 48 px (borda do cruzamento) a 330 px, com a largura da estrada.
+                // É quase a rua inteira, para o pedido V2I chegar ao semáforo o mais cedo possível.
+                const zone = scene.add.zone(n.x + dir.x * 189, n.y + dir.y * 189, horizontal ? 282 : 96, horizontal ? 96 : 282);
                 scene.physics.add.existing(zone, true);
                 zone.light = light;
                 zone.axis = dir.axis;
@@ -126,8 +127,10 @@ export default class TrafficManager {
      * Devolve { light, axis } ou null.
      */
     busApproach(bus) {
-        if (Math.abs(bus.speed) < 25) return null;
-        const vx = Math.cos(bus.heading) * Math.sign(bus.speed), vy = Math.sin(bus.heading) * Math.sign(bus.speed);
+        // o pedido é feito sempre que o autocarro está virado para o cruzamento, mesmo parado
+        // (à espera no vermelho); só não é feito em marcha-atrás
+        if (bus.speed < -5) return null;
+        const vx = Math.cos(bus.heading), vy = Math.sin(bus.heading);
         let req = null, best = Infinity;
         this.scene.physics.overlap(bus, this.sensors, (b, zone) => {
             const n = zone.light.node;

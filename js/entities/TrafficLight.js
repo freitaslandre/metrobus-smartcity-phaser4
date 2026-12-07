@@ -7,10 +7,12 @@
  * Densidade de fila: os carros parados em cada eixo são contados pelos sensores de zona e
  * o tempo de verde é ajustado (mais carros à espera = verde mais longo).
  *
- * V2I (Vehicle-to-Infrastructure): o autocarro comunica a sua aproximação.
- *  - se chega por um eixo vermelho, o semáforo encurta o verde do outro eixo
- *    (exceto se houver peões a atravessar a rua do autocarro);
+ * V2I (Vehicle-to-Infrastructure): o autocarro comunica a sua aproximação (a andar ou parado).
+ *  - se chega por um eixo vermelho, o semáforo corta logo o verde do outro eixo, com amarelo e
+ *    "todos vermelhos" mais curtos (só espera se houver peões a atravessar a rua do autocarro,
+ *    e enquanto o pedido está ativo nenhum peão novo começa a atravessar essa rua);
  *  - se chega por um eixo verde, o verde é prolongado até ele passar.
+ *  O ícone V2I aparece logo que o pedido chega ao semáforo.
  *
  * Estrada com prioridade: na faixa mais exterior do anel da borda do mapa não há semáforo.
  * Quem circula nessa faixa tem sempre prioridade (sinal amarelo em losango) e nunca pára.
@@ -18,8 +20,10 @@
 import Phaser from '../phaser.js';
 const YELLOW_TIME = 1.8;     // segundos de amarelo
 const ALL_RED_TIME = 0.8;    // segundos com todos os sinais vermelhos (segurança)
-const MIN_GREEN = 2.0;       // o verde nunca é cortado antes disto
-const MAX_EXTENSION = 4;     // prolongamento máximo do verde para o autocarro
+const PRIORITY_YELLOW = 1.0; // amarelo mais curto quando a mudança é pedida pelo autocarro
+const PRIORITY_ALL_RED = 0.4;
+const MIN_GREEN = 0.8;       // o verde nunca é cortado antes disto (os carros que arrancaram passam)
+const MAX_EXTENSION = 6;     // prolongamento máximo do verde para o autocarro
 
 export default class TrafficLight {
     constructor(scene, node, greenRange, rng) {
@@ -33,6 +37,8 @@ export default class TrafficLight {
         this.pedCrossing = { EW: 0, NS: 0 };
         this.priorityTimer = 0;                                      // tempo em que o ícone V2I fica visível
         this.extension = 0;
+        this.busAxis = null;                                         // eixo de onde o autocarro pede prioridade
+        this.priorityChange = false;                                 // a mudança atual foi pedida pelo autocarro?
 
         // um semáforo por cada sentido que chega ao cruzamento, colocado como na estrada real:
         // à DIREITA de quem chega e ANTES do cruzamento. Para um sentido d (vetor unitário):
@@ -113,6 +119,8 @@ export default class TrafficLight {
         this.timer += dt;
         let event = null;
         if (this.priorityTimer > 0) this.priorityTimer -= dt;
+        this.busAxis = bus ? bus.axis : null;
+        if (bus) this.priorityTimer = Math.max(this.priorityTimer, 0.3);   // ícone visível enquanto há pedido
 
         if (this.phase === 'green') {
             if (bus) {
@@ -120,27 +128,30 @@ export default class TrafficLight {
                     // autocarro num eixo vermelho: termina já o verde do outro eixo
                     this.phase = 'yellow';
                     this.timer = 0;
+                    this.priorityChange = true;
                     this.priorityTimer = 2.5;
                     event = 'priority';
-                } else if (bus.axis === this.greenAxis && this.timer > this.greenTarget() - 1.5 && this.extension < MAX_EXTENSION) {
+                } else if (bus.axis === this.greenAxis && this.timer > this.greenTarget() - 2 && this.extension < MAX_EXTENSION) {
                     // autocarro num eixo verde prestes a acabar: prolonga o verde
                     this.extension = Math.min(MAX_EXTENSION, this.extension + dt * 2);
-                    if (this.priorityTimer <= 0) event = 'priority';
+                    if (this.priorityTimer <= 0.3) event = 'priority';
                     this.priorityTimer = 1.5;
                 }
             }
             if (this.phase === 'green' && this.timer >= this.greenTarget()) {
                 this.phase = 'yellow';
                 this.timer = 0;
+                this.priorityChange = false;
             }
-        } else if (this.phase === 'yellow' && this.timer >= YELLOW_TIME) {
+        } else if (this.phase === 'yellow' && this.timer >= (this.priorityChange ? PRIORITY_YELLOW : YELLOW_TIME)) {
             this.phase = 'allred';
             this.timer = 0;
-        } else if (this.phase === 'allred' && this.timer >= ALL_RED_TIME) {
+        } else if (this.phase === 'allred' && this.timer >= (this.priorityChange ? PRIORITY_ALL_RED : ALL_RED_TIME)) {
             this.greenAxis = this.greenAxis === 'EW' ? 'NS' : 'EW';
             this.phase = 'green';
             this.timer = 0;
             this.extension = 0;
+            this.priorityChange = false;
         }
         this.refreshSprites();
         return event;
@@ -165,9 +176,11 @@ export default class TrafficLight {
 
     /**
      * Os peões podem começar a atravessar a rua do eixo "roadAxis"?
-     * Só quando esse eixo tem vermelho e ainda faltam pelo menos 3 s de verde no outro eixo.
+     * Só quando esse eixo tem vermelho, ainda faltam pelo menos 3 s de verde no outro eixo e o
+     * autocarro não está a pedir prioridade nessa rua.
      */
     canPedestriansCross(roadAxis) {
+        if (this.busAxis === roadAxis) return false;     // o autocarro pediu prioridade nessa rua
         return this.phase === 'green' && this.greenAxis !== roadAxis && this.timer < this.greenTarget() - 3;
     }
 }
