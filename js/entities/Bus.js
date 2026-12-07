@@ -20,7 +20,7 @@ export default class Bus extends Phaser.Physics.Arcade.Sprite {
 
         this.heading = angleRad;     // direção em radianos (0 = Este, a imagem está virada para a direita)
         this.speed = 0;              // velocidade escalar (negativa = marcha-atrás)
-        this.passengers = 0;         // passageiros a bordo        
+        this.passengers = 0;         // passageiros a bordo
         this.battery = 100;          // bateria em % (gerida pela GameScene)
         this.invulnerable = 0;       // segundos sem sofrer colisões graves (depois de perder uma vida)
         this.isBraking = false;
@@ -83,17 +83,34 @@ export default class Bus extends Phaser.Physics.Arcade.Sprite {
     }
 
     /**
-     * Chamado quando bate num passeio/edifício.
-     * Embate de frente: ressalta e perde a velocidade. Embate de raspão: desliza ao longo do lancil.
+     * Chamado quando bate num passeio/edifício (incluindo as esquinas dos quarteirões).
+     * Funciona como a borda do mapa: o autocarro não pára, desliza ao longo do lancil.
+     *  - embate quase de frente (menos de ~18º da perpendicular): ressalta ou pára;
+     *  - embate de raspão ou numa esquina: perde pouca velocidade e roda para o lado livre,
+     *    ficando alinhado com o lancil — assim as curvas apertadas fazem-se sem parar.
      */
     bounce() {
         const b = this.body;
         const hitX = b.blocked.left || b.blocked.right || b.touching.left || b.touching.right;
         const hitY = b.blocked.up || b.blocked.down || b.touching.up || b.touching.down;
-        const d = this.dir;
-        const headOn = (hitX && Math.abs(d.x) > 0.7) || (hitY && Math.abs(d.y) > 0.7);
-        if (headOn) this.speed *= Math.abs(this.speed) > 60 ? -0.3 : 0;
-        else this.speed *= 0.96;
+        const sign = this.speed < 0 ? -1 : 1;                       // em marcha-atrás o movimento é ao contrário
+        const mx = Math.cos(this.heading) * sign, my = Math.sin(this.heading) * sign;
+
+        // parede vertical (bateu à esquerda/direita) ou horizontal (bateu em cima/em baixo)
+        let into, tangent;
+        if (hitX && !hitY) { into = Math.abs(mx); tangent = my >= 0 ? Math.PI / 2 : -Math.PI / 2; }
+        else if (hitY && !hitX) { into = Math.abs(my); tangent = mx >= 0 ? 0 : Math.PI; }
+        else { into = 1; tangent = null; }                           // encaixado num canto: é de frente
+
+        if (into > 0.95) {
+            this.speed *= Math.abs(this.speed) > 60 ? -0.3 : 0;
+            return;
+        }
+        // desliza: roda um pouco para a direção do lancil (tangente) e mantém quase toda a velocidade
+        const target = sign > 0 ? tangent : tangent + Math.PI;
+        this.heading = Phaser.Math.Angle.RotateTo(this.heading, target, 0.09);
+        this.setRotation(this.heading);
+        this.speed *= 0.985;
     }
 
     /** Vetor unitário da direção atual. */
