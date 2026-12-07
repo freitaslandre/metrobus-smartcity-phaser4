@@ -42,11 +42,12 @@ export default class TrafficLight {
 
         // um semáforo por cada sentido que chega ao cruzamento, colocado como na estrada real:
         // à DIREITA de quem chega e ANTES do cruzamento. Para um sentido d (vetor unitário):
-        //   posição = centro - d*58 + direita(d)*58, com direita(d) = (-d.y, d.x)
+        //   posição = centro - d*64 + direita(d)*64, com direita(d) = (-d.y, d.x)
+        // (64 px põe o semáforo em cima do passeio, dentro da esquina arredondada)
         // Se essa posição fica fora do mapa, quem chega vem pela faixa mais exterior da borda:
         // essa faixa tem prioridade, por isso em vez de semáforo é posto o sinal de estrada com
         // prioridade, do outro lado da rua (à esquerda) e um pouco antes, para ficar visível.
-        const o = 58;
+        const o = 64;
         const city = scene.city;
         const inside = (x, y) => x > 0 && y > 0 && x < city.width && y < city.height;
         const approaches = [

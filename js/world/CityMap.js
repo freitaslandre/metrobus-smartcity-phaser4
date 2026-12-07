@@ -12,8 +12,12 @@ export const T = {
     CROSS_H: 6, CROSS_V: 7,
     SIDEWALK: 8,
     ROOF_GRAY: 9, ROOF_BRICK: 10, ROOF_BLUE: 11, ROOF_DARK: 12, ROOF_SOLAR: 13,
-    PARK_TREE: 14, PARK: 15, PLAZA: 16, DEPOT: 17
+    PARK_TREE: 14, PARK: 15, PLAZA: 16, DEPOT: 17,
+    // esquinas arredondadas dos passeios (canto do quarteirão virado para o cruzamento)
+    CORNER_TL: 18, CORNER_TR: 19, CORNER_BL: 20, CORNER_BR: 21
 };
+/** O tile é passeio (direito ou esquina arredondada)? */
+export const isSidewalk = (t) => t === T.SIDEWALK || (t >= T.CORNER_TL && t <= T.CORNER_BR);
 
 // Direções (vetores unitários) e o eixo a que pertencem
 export const DIRS = {
@@ -209,6 +213,7 @@ export default class CityMap {
             }
         }
 
+        this.curbCorners = [];      // centros dos arcos das esquinas (para as colisões circulares)
         for (let ty = 0; ty < this.tilesH; ty++) {
             const row = [];
             for (let tx = 0; tx < this.tilesW; tx++) {
@@ -218,6 +223,13 @@ export default class CityMap {
                 if (roadV && roadH) t = T.ASPHALT;                                                         // cruzamento
                 else if (roadH) t = (mx === 2 || mx === 7) ? T.CROSS_H : (my === 0 ? T.ROAD_H_TOP : T.ROAD_H_BOTTOM); // rua horizontal
                 else if (roadV) t = (my === 2 || my === 7) ? T.CROSS_V : (mx === 0 ? T.ROAD_V_LEFT : T.ROAD_V_RIGHT); // rua vertical
+                else if ((mx === 2 || mx === 7) && (my === 2 || my === 7)) {
+                    // esquina do quarteirão: o passeio é um quarto de círculo com centro no canto interior
+                    // do tile (raio de 1 tile); o resto do tile passa a ser estrada, para as curvas serem redondas
+                    const left = mx === 2, top = my === 2;
+                    t = top ? (left ? T.CORNER_TL : T.CORNER_TR) : (left ? T.CORNER_BL : T.CORNER_BR);
+                    this.curbCorners.push({ x: (left ? tx + 1 : tx) * TILE, y: (top ? ty + 1 : ty) * TILE, r: TILE });
+                }
                 else if (mx === 2 || mx === 7 || my === 2 || my === 7) t = T.SIDEWALK;                    // anel de passeio
                 else {
                     const b = blockTypes[Math.floor(ty / BLOCK)][Math.floor(tx / BLOCK)];
@@ -262,7 +274,7 @@ export default class CityMap {
         for (const n of this.nodes) {
             for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
                 const x = n.x + sx * O, y = n.y + sy * O;
-                if (this.tileAt(x, y) !== T.SIDEWALK) continue;
+                if (!isSidewalk(this.tileAt(x, y))) continue;
                 const c = { id: key(n, sx, sy), node: n, sx, sy, x, y, links: [] };
                 map.set(c.id, c);
                 this.pedCorners.push(c);

@@ -25,7 +25,7 @@ export default class InstructionsScene extends Phaser.Scene {
             'A seta amarela e o minimapa mostram a rota calculada até ao próximo destino.\n\n' +
             'Para servir uma paragem, pára dentro do retângulo amarelo até a barra encher.');
         col(450, 'CONTROLOS', '#1fb6ff',
-            '↑ / W  acelerar\n↓ / S  travar / marcha-atrás\n← → / A D  virar\nESPAÇO  buzina\nP / ESC  pausa (Q volta ao menu)\nTAB  mostrar sensores (V2V/V2I)\nM  música on/off  ·  F  ecrã inteiro\n\n' +
+            '↑ / W  acelerar\n↓ / S  travar / marcha-atrás\n← → / A D  virar\nESPAÇO  buzina\nP / ESC  pausa (Q volta ao menu)\nR  reiniciar o nível\nTAB  mostrar sensores (V2V/V2I)\nM  música on/off  ·  F  ecrã inteiro\n\n' +
             'Telemóvel/tablet (na horizontal): toca na metade esquerda do ecrã e arrasta (joystick virtual).');
         col(850, 'PONTUAÇÃO', '#ffc93c',
             `+${SCORE.perPassenger} por passageiro entregue\n+${SCORE.quickBonus} extra por passageiro em entregas rápidas\n+${SCORE.onDemandBonus} por pedido on-demand (rosa) a tempo\n` +

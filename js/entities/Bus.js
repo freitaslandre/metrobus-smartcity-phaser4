@@ -83,34 +83,42 @@ export default class Bus extends Phaser.Physics.Arcade.Sprite {
     }
 
     /**
-     * Chamado quando bate num passeio/edifício (incluindo as esquinas dos quarteirões).
-     * Funciona como a borda do mapa: o autocarro não pára, desliza ao longo do lancil.
+     * Chamado quando bate num passeio, numa esquina arredondada, numa barreira ou na borda do mapa.
+     * Em todos os casos o comportamento é o mesmo: o autocarro não pára, desliza ao longo do obstáculo.
      *  - embate quase de frente (menos de ~18º da perpendicular): ressalta ou pára;
-     *  - embate de raspão ou numa esquina: perde pouca velocidade e roda para o lado livre,
-     *    ficando alinhado com o lancil — assim as curvas apertadas fazem-se sem parar.
+     *  - embate de raspão: perde pouca velocidade e roda para ficar alinhado com o obstáculo
+     *    (endireita), o que nas esquinas redondas faz o autocarro acompanhar a curva.
+     * @param {{x:number, y:number}} [normal]  vetor unitário que sai do obstáculo para o autocarro.
+     *   Se não for indicado, é deduzido dos lados bloqueados do corpo.
+     * @param {boolean} [soft]  esquina arredondada: nunca é um embate de frente, o autocarro contorna-a
+     *   sempre, perdendo mais velocidade quanto mais de frente bater.
      */
-    bounce() {
-        const b = this.body;
-        const hitX = b.blocked.left || b.blocked.right || b.touching.left || b.touching.right;
-        const hitY = b.blocked.up || b.blocked.down || b.touching.up || b.touching.down;
+    bounce(normal, soft = false) {
+        if (!normal) {
+            const b = this.body;
+            const hitX = b.blocked.left || b.blocked.right, hitY = b.blocked.up || b.blocked.down;
+            if (hitX && hitY) normal = null;                                  // encaixado num canto: de frente
+            else if (hitX) normal = { x: b.blocked.left ? 1 : -1, y: 0 };
+            else if (hitY) normal = { x: 0, y: b.blocked.up ? 1 : -1 };
+            else return;
+        }
         const sign = this.speed < 0 ? -1 : 1;                       // em marcha-atrás o movimento é ao contrário
         const mx = Math.cos(this.heading) * sign, my = Math.sin(this.heading) * sign;
+        const along = normal ? mx * normal.x + my * normal.y : -1;  // projeção do movimento na normal
+        if (along >= 0) return;                                     // já se está a afastar do obstáculo
 
-        // parede vertical (bateu à esquerda/direita) ou horizontal (bateu em cima/em baixo)
-        let into, tangent;
-        if (hitX && !hitY) { into = Math.abs(mx); tangent = my >= 0 ? Math.PI / 2 : -Math.PI / 2; }
-        else if (hitY && !hitX) { into = Math.abs(my); tangent = mx >= 0 ? 0 : Math.PI; }
-        else { into = 1; tangent = null; }                           // encaixado num canto: é de frente
-
-        if (into > 0.95) {
+        const into = -along;                                        // 0 = de raspão, 1 = de frente
+        if (!soft && into > 0.95) {                                 // quase de frente
             this.speed *= Math.abs(this.speed) > 60 ? -0.3 : 0;
             return;
         }
-        // desliza: roda um pouco para a direção do lancil (tangente) e mantém quase toda a velocidade
-        const target = sign > 0 ? tangent : tangent + Math.PI;
-        this.heading = Phaser.Math.Angle.RotateTo(this.heading, target, 0.09);
+        // desliza ao longo da tangente (perpendicular à normal), para o lado para onde já se move
+        let tx = -normal.y, ty = normal.x;
+        if (tx * mx + ty * my < 0) { tx = -tx; ty = -ty; }
+        const target = Math.atan2(ty, tx) + (sign > 0 ? 0 : Math.PI);
+        this.heading = Phaser.Math.Angle.RotateTo(this.heading, target, soft ? 0.09 + 0.12 * into : 0.09);
         this.setRotation(this.heading);
-        this.speed *= 0.985;
+        this.speed *= soft ? 1 - 0.06 * into : 0.985;
     }
 
     /** Vetor unitário da direção atual. */

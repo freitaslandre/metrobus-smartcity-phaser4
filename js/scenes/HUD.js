@@ -93,8 +93,15 @@ export default class HUD extends Phaser.Scene {
         this.pauseLayer.add([
             this.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x000000, 0.6).setOrigin(0),
             this.add.text(GAME_WIDTH / 2, GAME_HEIGHT / 2 - 30, 'PAUSA', { fontFamily: FONT, fontSize: '56px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5),
-            this.add.text(GAME_WIDTH / 2, GAME_HEIGHT / 2 + 30, 'P / ESC para continuar   ·   Q para voltar ao menu', { fontFamily: FONT, fontSize: '18px', color: '#e8eef5' }).setOrigin(0.5)
+            this.add.text(GAME_WIDTH / 2, GAME_HEIGHT / 2 + 30, 'P / ESC para continuar   ·   R para reiniciar o nível   ·   Q para voltar ao menu', { fontFamily: FONT, fontSize: '18px', color: '#e8eef5' }).setOrigin(0.5)
         ]);
+        // botão de reiniciar dentro da pausa (no telemóvel não há tecla R; fica na pausa para não ser tocado sem querer)
+        const restartBtn = this.add.text(GAME_WIDTH / 2, GAME_HEIGHT / 2 + 90, '↻  REINICIAR NÍVEL', {
+            fontFamily: FONT, fontSize: '22px', fontStyle: 'bold', color: '#0e1726', backgroundColor: '#ffc93c', padding: { x: 16, y: 8 }
+        }).setOrigin(0.5).setInteractive({ useHandCursor: true }).on('pointerup', () => this.restartLevel());
+        this.pauseLayer.add(restartBtn);
+        // R: reinicia o nível a qualquer momento (tratado aqui porque, em pausa, a GameScene não recebe teclas)
+        this.input.keyboard.on('keydown-R', () => this.restartLevel());
         this.input.keyboard.on('keydown-P', this.togglePause, this);
         this.input.keyboard.on('keydown-ESC', this.togglePause, this);
         this.input.keyboard.on('keydown-Q', () => {
@@ -133,6 +140,13 @@ export default class HUD extends Phaser.Scene {
         const portrait = this.sys.game.device.input.touch && window.innerHeight > window.innerWidth;
         this.rotateLayer.setVisible(portrait);
         if (portrait && !this.paused) this.togglePause();
+    }
+
+    /** Reinicia o nível: tira a pausa (para o som voltar) e pede à GameScene para recomeçar. */
+    restartLevel() {
+        if (this.gameScene.state !== 'playing') return;
+        if (this.paused) { this.paused = false; this.sound.resumeAll(); this.scene.resume('Game'); }
+        this.gameScene.restartLevel();
     }
 
     togglePause() {

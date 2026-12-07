@@ -21,6 +21,29 @@ export default class GameScene extends Phaser.Scene {
         this.lives = data.lives ?? START_LIVES;
         // totais acumulados ao longo dos níveis (para o ecrã de resultados)
         this.totals = data.totals ?? { delivered: 0, infractions: 0, onDemand: 0, time: 0 };
+        // estado no início do nível, para a tecla R o poder reiniciar
+        this.levelStart = { score: this.score, lives: this.lives, totals: { ...this.totals } };
+    }
+
+    /**
+     * Normal de um retângulo (tile ou barreira) em relação ao autocarro: vetor unitário do ponto do
+     * retângulo mais perto do centro do autocarro até esse centro. Numa face dá (±1, 0) ou (0, ±1);
+     * na ponta de uma esquina dá uma diagonal, e o autocarro contorna-a como uma esquina redonda.
+     */
+    rectNormal(x, y, w, h) {
+        const bx = this.bus.x, by = this.bus.y;
+        const px = Phaser.Math.Clamp(bx, x, x + w), py = Phaser.Math.Clamp(by, y, y + h);
+        const dx = bx - px, dy = by - py, len = Math.hypot(dx, dy);
+        return len > 0.001 ? { x: dx / len, y: dy / len } : null;   // null: deduzido dos lados bloqueados
+    }
+
+    /** Reinicia o nível atual (mesma cidade), com os pontos e as vidas que havia quando começou. */
+    restartLevel() {
+        if (this.state !== 'playing') return;
+        this.scene.restart({
+            level: this.levelIndex, seed: this.seed,
+            score: this.levelStart.score, lives: this.levelStart.lives, totals: this.levelStart.totals
+        });
     }
 
     create() {
@@ -61,10 +84,33 @@ export default class GameScene extends Phaser.Scene {
         this.infractions = 0;
         this.inIntersection = null;
 
-        // ---------- colisão do autocarro com os tiles sólidos
-        this.physics.add.collider(this.bus, this.layer, () => this.bus.bounce());
+        // ---------- colisão do autocarro com os tiles sólidos (a normal vem do ponto do tile mais perto do autocarro)
+        this.physics.add.collider(this.bus, this.layer, (bus, tile) =>
+            this.bus.bounce(this.rectNormal(tile.pixelX, tile.pixelY, tile.width, tile.height)));
+        // ---------- esquinas arredondadas: corpos estáticos circulares no centro de cada arco.
+        // A normal (do centro do arco para o autocarro) diz para onde o autocarro deve deslizar.
+        this.curbs = this.physics.add.staticGroup();
+        for (const c of city.curbCorners) {
+            const z = this.add.zone(c.x, c.y, c.r * 2, c.r * 2);
+            this.curbs.add(z);
+            z.body.setCircle(c.r);
+        }
+        this.physics.add.collider(this.bus, this.curbs, (bus, z) => {
+            const dx = bus.x - z.x, dy = bus.y - z.y, len = Math.hypot(dx, dy) || 1;
+            this.bus.bounce({ x: dx / len, y: dy / len }, true);
+        });
+        // ---------- borda do mapa: o mesmo comportamento dos passeios (desliza e endireita)
+        this.bus.body.onWorldBounds = true;
+        this.physics.world.on('worldbounds', (body, up, down, left, right) => {
+            if (body !== this.bus.body) return;
+            if (left) this.bus.bounce({ x: 1, y: 0 });
+            else if (right) this.bus.bounce({ x: -1, y: 0 });
+            else if (up) this.bus.bounce({ x: 0, y: 1 });
+            else if (down) this.bus.bounce({ x: 0, y: -1 });
+        });
         // ---------- colisão do autocarro com as barreiras das obras
-        this.physics.add.collider(this.bus, this.blockages.group, () => this.bus.bounce());
+        this.physics.add.collider(this.bus, this.blockages.group, (bus, part) =>
+            this.bus.bounce(this.rectNormal(part.body.x, part.body.y, part.body.width, part.body.height)));
 
         // ---------- colisão do autocarro com os carros
         this.hitCooldown = 0;
@@ -168,9 +214,9 @@ export default class GameScene extends Phaser.Scene {
         // obras e acidentes: quando uma rua é cortada ou reaberta, a rota é recalculada logo
         const b = this.blockages.update(dt, this.bus);
         if (b.added) {
-            this.toast(`${b.added.type === 'obras' ? 'Obras' : 'Acidente'} na via! Rota recalculada`, '#ff4d5e');
+            // aviso a laranja e sem flash no ecrã: não foi o jogador que fez algo errado
+            this.toast(`${b.added.type === 'obras' ? 'Obras' : 'Acidente'} na via — rota recalculada`, '#ff9f1c');
             this.sfx.play('request');
-            this.cameras.main.flash(150, 255, 80, 80);
             this.minimap.ignore(b.added.parts);
             this.replan(false);
         } else if (b.removed) {
