@@ -211,3 +211,68 @@
 | Ferramenta | Finalidade | Resultado utilizado e decisões do estudante |
 |---|---|---|
 | Claude (Anthropic) | Geração parcial e revisão do código das paragens e passageiros, da bateria e carregadores, do cálculo de rotas com Dijkstra, do minimapa e dos bloqueios de via; geração das imagens e spritesheets (abrigo, seta, carregador, barreira, cone, carro acidentado, partículas); deteção, durante os testes, do erro da propriedade `off` e explicação da causa. | Testei cada funcionalidade antes de fazer commit; fiz um commit próprio para a correção do erro ao recomeçar o nível; esclareci dúvidas sobre o `rng` e o `levelComplete()` antes de alterar o código; mantive o nível 1 sem bloqueios, como previsto no relatório inicial. |
+
+---
+
+## Sessão 6 — 7 de dezembro de 2026 (manhã e tarde)
+
+**Objetivo:** Interface completa (HUD, menus, ecrã de resultados e controlos para telemóvel) e melhorias de interação pessoa-computador a partir de testes de jogo, até o jogo ficar completo.
+
+**Atividades realizadas:**
+- **Interface:**
+  - O HUD passou a ser uma cena própria, a correr em paralelo com o jogo. Mostra a barra superior (pontos, vidas, bateria, passageiros, nível, linha e infrações), as mensagens, a seta para o destino, a barra de embarque e o aviso de bateria fraca. Recebe os dados da `GameScene` através de um objeto partilhado e de eventos.
+  - Acrescentei a pausa (P/ESC, Q para voltar ao menu), os botões de ecrã inteiro e de pausa, e um aviso para rodar o telemóvel quando está na vertical.
+  - Criei a classe `VirtualJoystick` e um botão de buzina, que só aparecem em ecrãs táteis.
+  - Menu com opções de música e efeitos, tabela de recordes (top 5 no `localStorage`), ecrã de instruções e ecrã de resultados com estatísticas, recorde e "jogar novamente".
+- **GPS e câmara:**
+  - O cálculo de rotas passou a respeitar o código da estrada. O Dijkstra trabalha sobre estados (cruzamento atual e cruzamento de onde se vem), para não haver inversões de marcha, e as paragens são abordadas pelo lado do abrigo (faixa da direita).
+  - A linha do GPS passou a ser desenhada na faixa da direita; no minimapa continua ao centro da rua.
+  - A câmara ganhou margens para a interface não tapar o autocarro, e as mensagens passaram para o topo do ecrã.
+  - O semáforo que se aplica ao autocarro fica destacado (maior). Os semáforos da borda do mapa, que ficavam fora do ecrã, passaram para dentro.
+- **Regras e escolha de nível:**
+  - A cada 5 infrações no mesmo nível perde-se uma vida. A mensagem indica quantas faltam.
+  - A faixa mais exterior do anel da borda do mapa passou a ter sempre prioridade: em vez de semáforo tem o sinal de estrada com prioridade (losango amarelo). Para não haver conflitos, quem circula nessa faixa continua nela e quem vem das ruas laterais não pode entrar nela.
+  - Substituí o botão que mudava o nível inicial por uma janela com três cartões (nome, descrição da dificuldade, paragens, carros, peões e obras). Os níveis 2 e 3 começam bloqueados e são desbloqueados quando se completa o anterior; isso fica guardado no `localStorage`.
+  - Tecla R para reiniciar o nível (na mesma cidade, com os pontos e as vidas do início do nível) e botão "Reiniciar nível" no ecrã de pausa, para o telemóvel.
+- **Ritmo do jogo e condução:**
+  - V2I mais rápido. O autocarro pede prioridade também quando está parado no vermelho, os sensores cobrem quase a rua inteira e a mudança pedida pelo autocarro usa amarelo e "todos vermelhos" mais curtos. Enquanto o pedido está ativo, nenhum peão novo começa a atravessar a rua do autocarro.
+  - Esquinas arredondadas: acrescentei ao tileset quatro tiles de esquina (passeio em quarto de círculo) e, em cada esquina, um corpo de física circular. Os semáforos passaram para cima do passeio.
+  - Ao bater num passeio, numa esquina, numa barreira ou na borda do mapa, o autocarro desliza e endireita-se ao longo do obstáculo, em vez de parar. Só os embates quase de frente nas paredes direitas o travam. Todos os casos usam o mesmo método `bounce(normal)`, que recebe o vetor que aponta do obstáculo para o autocarro.
+- **Feedback ao jogador:**
+  - Contagem decrescente do bónus de entrega rápida no HUD: verde, amarelo a piscar nos últimos 5 s e cinzento quando o tempo acaba. A mensagem na paragem diz se a entrega foi a tempo.
+  - No terminal, a barra mostra "A desembarcar passageiros" e os passageiros saem do autocarro e caminham até ao abrigo.
+  - Quando surgem obras ou acidentes, deixou de haver o flash vermelho no ecrã; aparece só a mensagem, a laranja.
+
+**Problemas:**
+- Em modo de telemóvel (DevTools) o joystick não aparecia.
+- O jogo perdia o ritmo: o autocarro passava muito tempo parado à espera do verde, porque o pedido V2I só era feito com o autocarro em movimento.
+- As curvas eram em ângulo reto e o autocarro parava completamente ao raspar as esquinas dos quarteirões; na borda do mapa o comportamento era diferente do dos passeios.
+- Na janela de escolha de nível, os cliques nos cartões e no botão FECHAR não funcionavam: as zonas de clique estavam desviadas dos botões.
+- O GPS mandava fazer inversões de marcha e chegar às paragens pelo lado errado da rua.
+- O jogador não sabia quanto tempo tinha para ganhar o bónus de entrega rápida.
+- O flash vermelho quando surgia uma obra fazia parecer que tinha sido o jogador a fazer algo errado.
+- Com as esquinas redondas, o autocarro ainda ficava preso ao tocar ao mesmo tempo numa esquina e num passeio.
+
+**Solução:**
+- O jogo deteta o ecrã tátil quando arranca, por isso depois de ligar o modo de telemóvel é preciso recarregar a página.
+- O pedido V2I passou a depender da direção do autocarro e não da velocidade, com sensores mais compridos e tempos de mudança mais curtos.
+- Nas esquinas, a colisão passou a ser circular e o autocarro contorna-a sempre. Nas paredes direitas, o embate só conta como "de frente" a menos de ~18° da perpendicular. A borda do mapa usa o evento `worldbounds` do Phaser para chamar o mesmo método.
+- A câmara do menu está sempre em movimento (fundo animado). Num contentor do Phaser, o `scrollFactor` do contentor só afeta o desenho; as zonas de clique usam o de cada elemento. Passei todos os elementos da janela para `setScrollFactor(0)`.
+- O Dijkstra passou a usar estados com a direção de chegada, o que impede as inversões, e a entrada na rua da paragem passou a ser escolhida pelo lado do abrigo.
+- A contagem decrescente no HUD e a mensagem na paragem resolvem a falta de feedback.
+- Retirei o flash e mudei a cor da mensagem para laranja (o vermelho fica reservado para os erros do jogador).
+- O autocarro ficava preso porque a colisão com a esquina deixava marcados lados do corpo que depois eram lidos na colisão com o passeio. Passei a calcular a normal a partir do ponto do tile (ou da barreira) mais perto do autocarro, em vez de usar esses lados.
+
+**Decisões:**
+- Os pedidos on-demand ficam como estão: são pontos extra opcionais para quem quer bater recordes, sem castigo para quem os ignora.
+- A faixa com prioridade aplica-se só ao anel exterior, onde os semáforos nem tinham espaço dentro do mapa.
+- Os tempos normais dos semáforos mantêm-se; só as mudanças pedidas pelo autocarro são mais curtas, para os carros continuarem seguros.
+- O botão de reiniciar no telemóvel fica só no ecrã de pausa, para não ser tocado sem querer durante o jogo.
+- O mapa continua a ser gerado por código: as esquinas arredondadas são só tiles novos no mesmo tileset.
+- Falta publicar e testar no telemóvel, o relatório final e o vídeo.
+
+**Utilização de Inteligência Artificial:**
+
+| Ferramenta | Finalidade | Resultado utilizado e decisões do estudante |
+|---|---|---|
+| Claude (Anthropic) | Geração parcial e revisão do código do HUD, menus, joystick, GPS com estados, faixa com prioridade, janela de níveis, reinício do nível, V2I mais rápido, esquinas arredondadas (tiles e colisão circular), deslize do autocarro e feedback do bónus; testes automáticos com o browser para confirmar cada correção; explicação da pontuação e do cálculo do tempo de referência. | Joguei e identifiquei os problemas de interação (paragens longas nos semáforos, curvas em ângulo reto e autocarro a parar nas esquinas e na borda, interface a tapar o autocarro, GPS a mandar inverter a marcha, falta de feedback do bónus, flash enganador nas obras, texto de embarque no terminal) e pedi as mudanças; propus as regras novas (vida a cada 5 infrações, faixa exterior com prioridade, níveis bloqueados, tecla R); detetei os cliques desviados na janela de níveis; decidi manter os pedidos on-demand sem penalização. |
