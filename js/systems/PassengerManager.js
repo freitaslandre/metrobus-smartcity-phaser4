@@ -55,10 +55,9 @@ export default class PassengerManager {
         return this.index < this.route.length ? this.route[this.index] : this.depot;
     }
 
-    get finished() { return this.index > this.route.length; }
-
     get activeOnDemand() { return this.allStops.filter((s) => s.onDemand > 0); }
 
+    /** Marca no mapa (anel) só a paragem que é o destino atual. */
     refreshTargets() {
         for (const s of [...this.allStops, this.depot]) s.setTarget(s === this.target);
     }

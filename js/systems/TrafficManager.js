@@ -123,7 +123,7 @@ export default class TrafficManager {
 
     /**
      * Pedido V2I: o sensor em que o autocarro está indica o cruzamento e o eixo.
-     * Só conta se o autocarro estiver em andamento e a aproximar-se do cruzamento.
+     * Só conta se o autocarro estiver virado para o cruzamento (a andar ou parado) e fora da faixa com prioridade.
      * Devolve { light, axis } ou null.
      */
     busApproach(bus) {
@@ -166,7 +166,10 @@ export default class TrafficManager {
         return res;
     }
 
-    /** @returns {{priorityGiven:boolean}} */
+    /**
+     * Atualiza sensores, semáforos, carros e peões.
+     * @returns {{priorityGiven:boolean}} priorityGiven = algum semáforo deu prioridade ao autocarro neste frame
+     */
     update(dt) {
         // 1) sensores de zona: contar os carros parados na fila de cada braço e os peões a atravessar
         for (const l of this.lights.values()) { l.queue.EW = 0; l.queue.NS = 0; l.pedCrossing.EW = 0; l.pedCrossing.NS = 0; }

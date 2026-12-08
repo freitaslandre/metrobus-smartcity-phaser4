@@ -153,9 +153,8 @@ export default class MenuScene extends Phaser.Scene {
 
         const closeBtn = new UIButton(this, cx, cy + 212, 'FECHAR', close, { width: 200, height: 46, fontSize: '19px', color: 0x9fb3c8 });
         modal.add(closeBtn);
-        // A câmara do menu está sempre a deslizar (fundo animado). Num contentor, o scrollFactor do
-        // contentor só afeta o desenho: as zonas de clique usam o scrollFactor de cada filho.
-        // Por isso todos os elementos da janela ficam fixos no ecrã, senão os cliques ficariam desviados.
+        // todos os elementos da janela ficam fixos no ecrã: a câmara do menu está sempre a deslizar e,
+        // num contentor, as zonas de clique usam o scrollFactor de cada elemento (não o do contentor)
         modal.each((child) => child.setScrollFactor(0));
         // ESC também fecha a janela
         this.input.keyboard.once('keydown-ESC', () => { if (this.modal === modal) close(); });

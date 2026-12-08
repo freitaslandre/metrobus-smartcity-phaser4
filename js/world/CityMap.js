@@ -225,7 +225,7 @@ export default class CityMap {
                 else if (roadV) t = (my === 2 || my === 7) ? T.CROSS_V : (mx === 0 ? T.ROAD_V_LEFT : T.ROAD_V_RIGHT); // rua vertical
                 else if ((mx === 2 || mx === 7) && (my === 2 || my === 7)) {
                     // esquina do quarteirão: o passeio é um quarto de círculo com centro no canto interior
-                    // do tile (raio de 1 tile); o resto do tile passa a ser estrada, para as curvas serem redondas
+                    // do tile (raio de 1 tile); o resto do tile é estrada, para as curvas serem redondas
                     const left = mx === 2, top = my === 2;
                     t = top ? (left ? T.CORNER_TL : T.CORNER_TR) : (left ? T.CORNER_BL : T.CORNER_BR);
                     this.curbCorners.push({ x: (left ? tx + 1 : tx) * TILE, y: (top ? ty + 1 : ty) * TILE, r: TILE });

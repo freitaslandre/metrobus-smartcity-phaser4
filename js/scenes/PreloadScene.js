@@ -1,3 +1,7 @@
+/**
+ * PreloadScene.js — Carrega todas as imagens, spritesheets e sons (com barra de progresso)
+ * e cria as animações usadas no jogo. No fim passa para o menu.
+ */
 import Phaser from '../phaser.js';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config.js';
 
@@ -9,7 +13,7 @@ export default class PreloadScene extends Phaser.Scene {
 
     preload() {
         const cx = GAME_WIDTH / 2, cy = GAME_HEIGHT / 2;
-        // tileset da cidade: 18 peças de 48x48 lado a lado
+        // tileset da cidade: 22 peças de 48x48 lado a lado (inclui as 4 esquinas arredondadas)
         this.load.image('tiles', 'assets/images/tiles.png');
         // imagens simples (sem animação)
         this.load.image('shelter', 'assets/images/shelter.png');

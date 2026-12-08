@@ -1,3 +1,10 @@
+/**
+ * GameScene.js — Cena principal do jogo.
+ * Cria a cidade (Tilemap), o autocarro, os semáforos, os carros, os peões, as paragens,
+ * os carregadores e as obras; trata das colisões, da bateria, do GPS, das infrações,
+ * da pontuação e das vidas; e passa ao nível seguinte ou ao ecrã de resultados.
+ * A interface é desenhada pela cena HUD, que lê o objeto "hud" atualizado aqui.
+ */
 import Phaser from '../phaser.js';
 import CityMap, { T } from '../world/CityMap.js';
 import Bus from '../entities/Bus.js';
@@ -432,7 +439,7 @@ export default class GameScene extends Phaser.Scene {
         this.tweens.add({ targets: txt, y: y - 90, alpha: 0, duration: 1100, onComplete: () => txt.destroy() });
     }
 
-    /** Nível concluído (provisório): bónus de nível + bónus da bateria que sobrou, e nível seguinte. */
+    /** Nível concluído: bónus de nível + bónus da bateria que sobrou, desbloqueio do nível seguinte e transição. */
     levelComplete() {
         if (this.state !== 'playing') return;
         this.state = 'complete';
@@ -567,7 +574,7 @@ export default class GameScene extends Phaser.Scene {
         });
     }
 
-    /** Envia uma mensagem para o HUD (mostrada no fundo do ecrã). */
+    /** Envia uma mensagem para o HUD (mostrada no topo do ecrã, por baixo da barra). */
     toast(text, color = '#ffffff', duration = 2200) {
         this.events.emit('toast', text, color, duration);
     }

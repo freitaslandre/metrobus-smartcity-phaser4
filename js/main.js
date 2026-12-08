@@ -1,3 +1,6 @@
+/**
+ * main.js — Ponto de entrada: configuração do Phaser (tamanho lógico, escala, física e cenas).
+ */
 import Phaser from './phaser.js';
 import { GAME_WIDTH, GAME_HEIGHT } from './config.js';
 import PreloadScene from './scenes/PreloadScene.js';

@@ -115,6 +115,5 @@ export const COLORS = {
     accent: 0x39e58c,
     warn: 0xffc93c,
     danger: 0xff4d5e,
-    dark: 0x0e1726,
-    panel: 0x14213d
+    dark: 0x0e1726
 };
