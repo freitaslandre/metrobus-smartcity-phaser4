@@ -276,3 +276,40 @@
 | Ferramenta | Finalidade | Resultado utilizado e decisões do estudante |
 |---|---|---|
 | Claude (Anthropic) | Geração parcial e revisão do código do HUD, menus, joystick, GPS com estados, faixa com prioridade, janela de níveis, reinício do nível, V2I mais rápido, esquinas arredondadas (tiles e colisão circular), deslize do autocarro e feedback do bónus; testes automáticos com o browser para confirmar cada correção; explicação da pontuação e do cálculo do tempo de referência. | Joguei e identifiquei os problemas de interação (paragens longas nos semáforos, curvas em ângulo reto e autocarro a parar nas esquinas e na borda, interface a tapar o autocarro, GPS a mandar inverter a marcha, falta de feedback do bónus, flash enganador nas obras, texto de embarque no terminal) e pedi as mudanças; propus as regras novas (vida a cada 5 infrações, faixa exterior com prioridade, níveis bloqueados, tecla R); detetei os cliques desviados na janela de níveis; decidi manter os pedidos on-demand sem penalização. |
+
+---
+
+## Sessão 7 — 8 de dezembro de 2026 (manhã)
+
+**Objetivo:** Últimos ajustes de jogabilidade, revisão final do código e da documentação, publicação no GitHub Pages e teste no telemóvel.
+
+**Atividades realizadas:**
+- **Paragens:** a zona de embarque passou a ser o próprio retângulo marcado na faixa junto ao abrigo. O autocarro tem de ter alguma parte dentro dele (são testados os cantos, os pontos a meio de cada lado e o centro do autocarro, já com a rotação). O anel à volta da paragem continua, só para indicar o destino.
+- **Vidas com os pedidos on-demand:** a cada 2 pedidos on-demand cumpridos no mesmo nível ganha-se uma vida, até ao máximo de 3. Com as vidas no máximo, os pedidos dão só pontos. As mensagens indicam quando falta 1 pedido para a vida seguinte.
+- **Pausa:** em vez do texto com as teclas, a pausa tem um painel com três botões (Continuar, Reiniciar nível e Menu). ESC e P abrem e fecham a pausa e R reinicia o nível a qualquer momento.
+- **Instruções:** atualizei a página com o retângulo da paragem, o bónus de rapidez, os botões da pausa e do telemóvel, a pontuação completa, as regras das vidas, a faixa com prioridade e os peões distraídos. Os valores (pontos, vidas e infrações) são lidos do `config.js`.
+- **Revisão final do código:**
+  - corrigi comentários desatualizados (por exemplo, "provisório" no `levelComplete()`, o número de peças do tileset e o pedido V2I, que também funciona com o autocarro parado);
+  - acrescentei cabeçalhos aos ficheiros que não tinham;
+  - removi código sem uso (um getter do `PassengerManager`, uma cor do `config.js` e um import), verificado com um analisador de código.
+- **README final:** objetivo, conceitos técnicos, como executar, controlos, regras e pontuação, níveis, estrutura do projeto, créditos e link para jogar online.
+- **Publicação:** o jogo está no GitHub Pages e foi testado no telemóvel.
+
+**Problemas:**
+- No telemóvel o jogo ficava pouco fluido, sobretudo com mais carros e peões.
+- A otimização que experimentei (minimapa simplificado, textos do HUD atualizados menos vezes, sem antialiasing do WebGL e limite de 60 fps) não resolveu o problema no telemóvel e, no computador, o jogo pareceu menos fluido.
+
+**Solução:**
+- Retirei o commit da otimização e mantive a versão anterior, que funciona bem no computador.
+- Confirmei que a falta de fluidez não vem do alojamento (GitHub Pages): o servidor só entrega os ficheiros, e o jogo corre todo no telemóvel. Um APK correria o mesmo código no mesmo motor do browser, por isso não resolveria o problema.
+
+**Decisões:**
+- Manter o suporte mobile (joystick virtual, botões táteis, ecrã inteiro e aviso de orientação), como previsto no relatório inicial, e registar a fluidez em telemóveis mais fracos como limitação conhecida.
+- Não criar um APK nem uma versão para iPhone: o enunciado pede um jogo HTML5, e a versão no GitHub Pages abre em qualquer browser.
+- Os pedidos on-demand continuam opcionais, mas passam a ter uma recompensa além dos pontos (vidas).
+
+**Utilização de Inteligência Artificial:**
+
+| Ferramenta | Finalidade | Resultado utilizado e decisões do estudante |
+|---|---|---|
+| Claude (Anthropic) | Geração parcial e revisão do código da zona de embarque, das vidas com pedidos on-demand, do painel de pausa e da página de instruções; revisão dos comentários e deteção de código sem uso; README; análise do desempenho e proposta de otimizações; explicação das diferenças entre GitHub Pages, Render e APK. | Defini as regras novas (embarque só no retângulo, vida a cada 2 pedidos on-demand, botões da pausa); testei no computador e no telemóvel; decidi retirar a otimização de desempenho por não ter melhorado o jogo; decidi manter o suporte mobile e não fazer um APK. |

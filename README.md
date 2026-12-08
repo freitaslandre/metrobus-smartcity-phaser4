@@ -3,9 +3,10 @@
 Jogo 2D visto de cima, em HTML5 com **Phaser 4**, desenvolvido para a UC de
 Sistemas Multimédia (2026/2027), Engenharia da Computação Gráfica e Multimédia, UNIPVC – ESTG.
 
-- **Tema:** q) Cidades Inteligentes e Mobilidade Autónoma
+- **Tema:** Cidades Inteligentes e Mobilidade Autónoma
 - **Autor:** André Freitas (n.º 33782)
 - **Repositório:** https://github.com/freitaslandre/metrobus-smartcity-phaser4
+- **Jogar online:** https://freitaslandre.github.io/metrobus-smartcity-phaser4/ (GitHub Pages)
 
 ## Objetivo
 
@@ -44,6 +45,11 @@ A cidade é gerada por código e muda em cada jogo.
 
 ## Como executar
 
+A forma mais simples é abrir a versão online (GitHub Pages), no computador ou no telemóvel:
+https://freitaslandre.github.io/metrobus-smartcity-phaser4/
+
+Para executar localmente:
+
 O jogo usa módulos ES, por isso tem de ser aberto através de um servidor local
 (abrir o `index.html` diretamente no browser não funciona).
 
@@ -79,6 +85,9 @@ A pausa tem três botões: **Continuar**, **Reiniciar nível** e **Menu**.
 
 No telemóvel, o jogo deve ser jogado na horizontal. Na vertical aparece um aviso para rodar o
 ecrã e o jogo fica em pausa.
+
+**Limitação conhecida:** em telemóveis com menos capacidade gráfica, sobretudo no nível 3
+(mais carros e peões), a fluidez baixa. No computador o jogo corre sem problemas.
 
 ## Regras e pontuação
 
