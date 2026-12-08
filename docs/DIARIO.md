@@ -219,6 +219,7 @@
 **Objetivo:** Interface completa (HUD, menus, ecrã de resultados e controlos para telemóvel) e melhorias de interação pessoa-computador a partir de testes de jogo, até o jogo ficar completo.
 
 **Atividades realizadas:**
+- **Testes com utilizadores:** colegas e familiares jogaram o jogo no computador e no telemóvel. O feedback deles (tempo de espera nos semáforos, curvas difíceis de fazer, interface a tapar o autocarro, falta de informação sobre o bónus de rapidez, texto de embarque no terminal) levou a várias das alterações desta sessão.
 - **Interface:**
   - O HUD passou a ser uma cena própria, a correr em paralelo com o jogo. Mostra a barra superior (pontos, vidas, bateria, passageiros, nível, linha e infrações), as mensagens, a seta para o destino, a barra de embarque e o aviso de bateria fraca. Recebe os dados da `GameScene` através de um objeto partilhado e de eventos.
   - Acrescentei a pausa (P/ESC, Q para voltar ao menu), os botões de ecrã inteiro e de pausa, e um aviso para rodar o telemóvel quando está na vertical.
@@ -294,6 +295,8 @@
   - removi código sem uso (um getter do `PassengerManager`, uma cor do `config.js` e um import), verificado com um analisador de código.
 - **README final:** objetivo, conceitos técnicos, como executar, controlos, regras e pontuação, níveis, estrutura do projeto, créditos e link para jogar online.
 - **Publicação:** o jogo está no GitHub Pages e foi testado no telemóvel.
+- **Testes com utilizadores:** colegas e familiares voltaram a testar o jogo no computador e no telemóvel; foi daí que surgiram, por exemplo, o embarque só dentro do retângulo e a pausa com botões, e a confirmação da falta de fluidez no telemóvel.
+- **Entrega:** relatório final (máximo de 6 páginas, com este diário em anexo) e vídeo de demonstração de cerca de 20 segundos, gravado a partir do próprio jogo.
 
 **Problemas:**
 - No telemóvel o jogo ficava pouco fluido, sobretudo com mais carros e peões.
@@ -312,4 +315,4 @@
 
 | Ferramenta | Finalidade | Resultado utilizado e decisões do estudante |
 |---|---|---|
-| Claude (Anthropic) | Geração parcial e revisão do código da zona de embarque, das vidas com pedidos on-demand, do painel de pausa e da página de instruções; revisão dos comentários e deteção de código sem uso; README; análise do desempenho e proposta de otimizações; explicação das diferenças entre GitHub Pages, Render e APK. | Defini as regras novas (embarque só no retângulo, vida a cada 2 pedidos on-demand, botões da pausa); testei no computador e no telemóvel; decidi retirar a otimização de desempenho por não ter melhorado o jogo; decidi manter o suporte mobile e não fazer um APK. |
+| Claude (Anthropic) | Geração parcial e revisão do código da zona de embarque, das vidas com pedidos on-demand, do painel de pausa e da página de instruções; revisão dos comentários e deteção de código sem uso; README; análise do desempenho e proposta de otimizações; explicação das diferenças entre GitHub Pages, Render e APK. Revisão do relatório final a partir do relatório inicial, do diário e do código. | Defini as regras novas (embarque só no retângulo, vida a cada 2 pedidos on-demand, botões da pausa); testei no computador e no telemóvel; decidi retirar a otimização de desempenho por não ter melhorado o jogo; decidi manter o suporte mobile e não fazer um APK; revi e alterei o relatório final. |
