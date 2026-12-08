@@ -23,14 +23,14 @@ export default class InstructionsScene extends Phaser.Scene {
         col(50, 'OBJETIVO', '#39e58c',
             'Conduz o autocarro elétrico pela linha: para em cada paragem (P1, P2, ...) para os passageiros saírem e entrarem e volta à CENTRAL para concluir o nível.\n\n' +
             'A seta amarela e o minimapa mostram a rota calculada até ao próximo destino.\n\n' +
-            'Para servir uma paragem, pára dentro do retângulo amarelo até a barra encher.');
+            'Para servir uma paragem, pára com o autocarro no retângulo amarelo até a barra encher.');
         col(450, 'CONTROLOS', '#1fb6ff',
             '↑ / W  acelerar\n↓ / S  travar / marcha-atrás\n← → / A D  virar\nESPAÇO  buzina\nP / ESC  pausa (Q volta ao menu)\nR  reiniciar o nível\nTAB  mostrar sensores (V2V/V2I)\nM  música on/off  ·  F  ecrã inteiro\n\n' +
             'Telemóvel/tablet (na horizontal): toca na metade esquerda do ecrã e arrasta (joystick virtual).');
         col(850, 'PONTUAÇÃO', '#ffc93c',
             `+${SCORE.perPassenger} por passageiro entregue\n+${SCORE.quickBonus} extra por passageiro em entregas rápidas\n+${SCORE.onDemandBonus} por pedido on-demand (rosa) a tempo\n` +
             `${SCORE.redLight} passar o sinal vermelho\n${SCORE.carBump} tocar num carro\n\n` +
-            '3 vidas: perdes uma em cada colisão grave e a cada 5 sinais vermelhos.\nFIM DE JOGO: atropelar um peão, bateria a zero ou sem vidas.');
+            '3 vidas: perdes uma em cada colisão grave e a cada 5 sinais vermelhos;\nganhas uma a cada 2 pedidos on-demand no mesmo nível (máximo 3).\nFIM DE JOGO: atropelar um peão, bateria a zero ou sem vidas.');
 
         this.add.text(50, 420, 'CIDADE INTELIGENTE', { fontFamily: 'Arial Black, Arial', fontSize: '20px', color: '#ff5ce1' });
         this.add.text(50, 452,

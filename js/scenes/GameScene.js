@@ -82,6 +82,7 @@ export default class GameScene extends Phaser.Scene {
         this.traffic.spawnPedestrians();
         this.state = 'playing';
         this.infractions = 0;
+        this.onDemandDone = 0;          // pedidos on-demand cumpridos neste nível (a cada 2: +1 vida)
         this.inIntersection = null;
 
         // ---------- colisão do autocarro com os tiles sólidos (a normal vem do ponto do tile mais perto do autocarro)
@@ -363,6 +364,26 @@ export default class GameScene extends Phaser.Scene {
         g.lineBetween(bus.x, bus.y, bus.x + Math.cos(bus.heading) * 170, bus.y + Math.sin(bus.heading) * 170);
     }
 
+    /**
+     * Mais um pedido on-demand cumprido. A cada 2 no mesmo nível (2.º, 4.º, 6.º...) ganha-se uma vida,
+     * até ao máximo de START_LIVES; com as vidas no máximo, o pedido só dá pontos.
+     */
+    onDemandCompleted() {
+        this.totals.onDemand++;
+        this.onDemandDone++;
+        if (this.onDemandDone % 2 !== 0) {
+            this.toast('Mais 1 pedido on-demand e ganhas uma vida', '#ff5ce1');
+            return;
+        }
+        if (this.lives < START_LIVES) {
+            this.lives++;
+            this.toast('2 pedidos on-demand: +1 vida!', '#39e58c');
+            this.sfx.play('levelup');
+        } else {
+            this.toast('2 pedidos on-demand (vidas já no máximo)', '#9fb3c8');
+        }
+    }
+
     /** Trata os eventos devolvidos pelo PassengerManager. */
     handlePassengerEvent(ev) {
         const bus = this.bus;
@@ -376,6 +397,7 @@ export default class GameScene extends Phaser.Scene {
                 else if (ev.alight > 0) msg += ' — fora do tempo do bónus';
                 this.toast(msg, ev.quick && ev.alight > 0 ? '#ffc93c' : '#ffffff');
                 this.sfx.play(ev.quick && ev.alight > 0 ? 'bonus' : 'ding');
+                if (ev.onDemand) this.onDemandCompleted();
                 // novo destino: nova rota e novo tempo de referência
                 this.replan(true);
                 break;
@@ -385,10 +407,10 @@ export default class GameScene extends Phaser.Scene {
                 this.sfx.play('request');
                 break;
             case 'ondemand-done':
-                this.totals.onDemand++;
                 this.addScore(ev.points, bus.x, bus.y);
                 this.toast(`Pedido on-demand cumprido: +${ev.points}`, '#ff5ce1');
                 this.sfx.play('bonus');
+                this.onDemandCompleted();
                 break;
             case 'ondemand-expired':
                 this.toast(`O pedido em ${ev.stop.label} expirou`, '#9fb3c8');

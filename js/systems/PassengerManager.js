@@ -103,12 +103,13 @@ export default class PassengerManager {
             }
         }
 
-        // --- servir paragens: o autocarro tem de estar (quase) parado dentro da zona
+        // --- servir paragens: o autocarro tem de estar (quase) parado com alguma parte dentro do
+        // retângulo marcado na estrada (o anel à volta só indica qual é a paragem)
         const slow = Math.abs(bus.speed) < BUS.serveSpeed;
         let candidate = null;
         if (slow) {
-            if (this.target.contains(bus.x, bus.y)) candidate = this.target;
-            else candidate = this.activeOnDemand.find((s) => s.contains(bus.x, bus.y)) || null;
+            if (this.target.touchesBus(bus)) candidate = this.target;
+            else candidate = this.activeOnDemand.find((s) => s.touchesBus(bus)) || null;
         }
         if (candidate && candidate === this.serving) {
             this.serveTimer += dt;
@@ -156,15 +157,16 @@ export default class PassengerManager {
         let points = alight * SCORE.perPassenger + (quick ? alight * SCORE.quickBonus : 0);
 
         let board = 0;
+        let onDemand = false;                    // a paragem da linha também tinha um pedido on-demand?
         if (!isDepot) {
             board = Math.min(stop.waiting, BUS.capacity - bus.passengers);
             stop.boardAnimation(bus, board);
             bus.passengers += board;
             // se também houvesse um pedido on-demand nesta paragem, conta o bónus
-            if (stop.onDemand > 0) { points += SCORE.onDemandBonus; stop.onDemand = 0; }
+            if (stop.onDemand > 0) { points += SCORE.onDemandBonus; stop.onDemand = 0; onDemand = true; }
             stop.setWaiting(0, rng);
         }
-        events.push({ type: 'served', stop, alight, board, points, quick, isDepot });
+        events.push({ type: 'served', stop, alight, board, points, quick, isDepot, onDemand });
 
         this.index++;
         this.legTime = 0;

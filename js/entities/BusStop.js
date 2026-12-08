@@ -23,17 +23,17 @@ export default class BusStop {
 
         const horizontal = edge.axis === 'EW';
         this.side = city.sideOf(edge);
+        const lane = 24 * this.side.side;
+        // zona de embarque = retângulo marcado na estrada (faixa do lado do abrigo)
         this.zone = horizontal
-            ? new Phaser.Geom.Rectangle(edge.mid.x - 75, edge.mid.y - 48, 150, 96)
-            : new Phaser.Geom.Rectangle(edge.mid.x - 48, edge.mid.y - 75, 96, 150);
+            ? new Phaser.Geom.Rectangle(edge.mid.x - 60, edge.mid.y + lane - 20, 120, 40)
+            : new Phaser.Geom.Rectangle(edge.mid.x + lane - 20, edge.mid.y - 60, 40, 120);
 
-        // marcação na estrada (faixa do lado do abrigo)
+        // marcação na estrada
         const color = kind === 'depot' ? 0xff9f1c : 0xffc93c;
         const g = scene.add.graphics().setDepth(1);
         g.lineStyle(3, color, 0.9);
-        const lane = 24 * this.side.side;
-        if (horizontal) g.strokeRect(edge.mid.x - 60, edge.mid.y + lane - 20, 120, 40);
-        else g.strokeRect(edge.mid.x + lane - 20, edge.mid.y - 60, 40, 120);
+        g.strokeRectShape(this.zone);
         this.marking = g;
         const txt = kind === 'depot' ? 'TERMINAL' : 'BUS';
         this.roadText = scene.add.text(horizontal ? edge.mid.x : edge.mid.x + lane, horizontal ? edge.mid.y + lane : edge.mid.y, txt, {
@@ -57,6 +57,21 @@ export default class BusStop {
 
     contains(x, y) {
         return Phaser.Geom.Rectangle.Contains(this.zone, x, y);
+    }
+
+    /**
+     * Alguma parte do autocarro está dentro do retângulo da paragem?
+     * O autocarro é um retângulo rodado (76×34); são testados os 4 cantos, os pontos a meio
+     * de cada lado e o centro. Basta um deles estar dentro do retângulo marcado.
+     */
+    touchesBus(bus) {
+        const c = Math.cos(bus.heading), s = Math.sin(bus.heading);
+        for (const a of [-36, 0, 36]) {          // ao longo do autocarro (trás, meio, frente)
+            for (const b of [-15, 0, 15]) {      // de lado a lado
+                if (this.contains(bus.x + c * a - s * b, bus.y + s * a + c * b)) return true;
+            }
+        }
+        return false;
     }
 
     setTarget(on) {
