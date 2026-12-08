@@ -7,6 +7,7 @@
  */
 import Phaser from '../phaser.js';
 import VirtualJoystick from '../ui/VirtualJoystick.js';
+import UIButton from '../ui/UIButton.js';
 import { GAME_WIDTH, GAME_HEIGHT, COLORS } from '../config.js';
 import Sfx from '../utils/Sfx.js';
 
@@ -88,28 +89,31 @@ export default class HUD extends Phaser.Scene {
         this.scale.on('orientationchange', this.checkOrientation, this);
         this.checkOrientation();
 
-        // ---------- pausa
+        // ---------- pausa: painel com três botões (continuar, reiniciar o nível, voltar ao menu)
+        const cx = GAME_WIDTH / 2, cy = GAME_HEIGHT / 2;
+        const panel = this.add.graphics();
+        panel.fillStyle(0x16233a, 0.97).fillRoundedRect(cx - 220, cy - 190, 440, 380, 20);
+        panel.lineStyle(3, 0x39e58c, 0.8).strokeRoundedRect(cx - 220, cy - 190, 440, 380, 20);
+        this.pauseButtons = [
+            new UIButton(this, cx, cy - 50, '▶  CONTINUAR', () => this.togglePause(), { width: 320, color: 0x39e58c }),
+            new UIButton(this, cx, cy + 30, '↻  REINICIAR NÍVEL', () => this.restartLevel(), { width: 320, color: 0xffc93c }),
+            new UIButton(this, cx, cy + 110, '⌂  MENU', () => this.quitToMenu(), { width: 320, color: 0x9fb3c8 })
+        ];
         this.pauseLayer = this.add.container(0, 0).setDepth(50).setVisible(false);
         this.pauseLayer.add([
-            this.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x000000, 0.6).setOrigin(0),
-            this.add.text(GAME_WIDTH / 2, GAME_HEIGHT / 2 - 30, 'PAUSA', { fontFamily: FONT, fontSize: '56px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5),
-            this.add.text(GAME_WIDTH / 2, GAME_HEIGHT / 2 + 30, 'P / ESC para continuar   ·   R para reiniciar o nível   ·   Q para voltar ao menu', { fontFamily: FONT, fontSize: '18px', color: '#e8eef5' }).setOrigin(0.5)
+            // fundo interativo: bloqueia os cliques no resto da interface enquanto está em pausa
+            this.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x000000, 0.6).setOrigin(0).setInteractive(),
+            panel,
+            this.add.text(cx, cy - 135, 'PAUSA', { fontFamily: FONT, fontSize: '48px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5),
+            ...this.pauseButtons
         ]);
-        // botão de reiniciar dentro da pausa (no telemóvel não há tecla R; fica na pausa para não ser tocado sem querer)
-        const restartBtn = this.add.text(GAME_WIDTH / 2, GAME_HEIGHT / 2 + 90, '↻  REINICIAR NÍVEL', {
-            fontFamily: FONT, fontSize: '22px', fontStyle: 'bold', color: '#0e1726', backgroundColor: '#ffc93c', padding: { x: 16, y: 8 }
-        }).setOrigin(0.5).setInteractive({ useHandCursor: true }).on('pointerup', () => this.restartLevel());
-        this.pauseLayer.add(restartBtn);
-        // R: reinicia o nível a qualquer momento (tratado aqui porque, em pausa, a GameScene não recebe teclas)
+        this.pauseButtons.forEach((b) => b.disableInteractive());
+
+        // teclas: P/ESC entram e saem da pausa, R reinicia o nível (a jogar ou em pausa).
+        // São tratadas aqui porque, em pausa, a GameScene não recebe teclas.
         this.input.keyboard.on('keydown-R', () => this.restartLevel());
         this.input.keyboard.on('keydown-P', this.togglePause, this);
         this.input.keyboard.on('keydown-ESC', this.togglePause, this);
-        this.input.keyboard.on('keydown-Q', () => {
-            if (!this.paused) return;
-            this.sound.resumeAll();
-            this.scene.stop('Game');
-            this.scene.start('Menu');
-        });
 
         // ---------- mensagens enviadas pela GameScene (eventos)
         this.onToast = (t, c, d) => this.showToast(t, c, d);
@@ -149,12 +153,24 @@ export default class HUD extends Phaser.Scene {
         this.gameScene.restartLevel();
     }
 
+    /** Sai do jogo para o menu principal (botão MENU da pausa). */
+    quitToMenu() {
+        this.sound.resumeAll();
+        this.scene.stop('Game');
+        this.scene.start('Menu');
+    }
+
     togglePause() {
         if (this.gameScene.state !== 'playing') return;
         this.paused = !this.paused;
         if (this.paused) { this.scene.pause('Game'); this.sound.pauseAll(); }
         else { this.scene.resume('Game'); this.sound.resumeAll(); }
         this.pauseLayer.setVisible(this.paused);
+        // os botões só reagem com a pausa visível; ao abrir, voltam ao aspeto normal (sem hover)
+        this.pauseButtons.forEach((b) => {
+            if (this.paused) { b.setInteractive({ useHandCursor: true }); b.draw(false); b.setScale(1); }
+            else b.disableInteractive();
+        });
     }
 
     /** Mensagem temporária no topo, por baixo da barra (longe do autocarro); até 4 empilhadas, a mais recente em cima. */
